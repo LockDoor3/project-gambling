@@ -19,7 +19,7 @@ Gambling uses your ProjectE EMC balance and saves statistics and the latest 50 r
 
 Statistics show total wagered, total paid out, net result, completed rounds, wins, and win rate. For saves from earlier versions, wager and payout totals are recovered from the retained history and marked if older rounds could not be included.
 
-The compact history is game-specific. Select its history button to show that game's last 100 rounds, or use History in the sidebar to see up to 500 rounds across all five games, newest first. Lifetime statistics include rounds that have aged out of history. A settled round is revealed locally once its animation ends. Upgrader records that predate chance tracking are available in the full list.
+The compact history is game-specific. Select its history button to show that game's last 100 rounds, or use History in the sidebar to see up to 600 rounds across all six games, newest first. Lifetime statistics include rounds that have aged out of history. A settled round is revealed locally once its animation ends. Upgrader records that predate chance tracking are available in the full list.
 
 Statistics can be filtered by game. Per-game totals include all new rounds and any older rounds retained at the time of the upgrade. The interface marks partial totals when earlier round records were already unavailable.
 
@@ -32,6 +32,10 @@ Settings let you choose separate durations of 1.0–3.0 seconds for Roulette and
 Open **Settings → Theme** to choose Blue, Gray, Purple, Green, or White. Each option previews its colors. Changes apply immediately and the client remembers your choice.
 
 Wager and target fields accept EMC shortcuts such as `1k`, `1kk`, `1m`, `1b`, and `1t`. Decimal quantities such as `1.5k` are accepted when they resolve to a whole number of EMC.
+
+## Slots
+
+See the [Slots guide](docs/SLOTS.md) for paytables, paylines, bonus offers, and the measured RTP.
 
 ## Configuration
 

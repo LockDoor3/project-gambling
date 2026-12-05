@@ -1,6 +1,8 @@
 package com.sss.gambling;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import java.util.function.DoubleToIntFunction;
 
 import static com.sss.gambling.GamblingMesh.*;
 import static com.sss.gambling.GamblingTheme.*;
@@ -13,22 +15,25 @@ final class GamblingPlots {
         var theme = palette();
         double inner = r * 0.82;
         double start = 0.5 - chance / 2;
+        var matrix = g.pose().last().pose();
+        double pixelsPerUnit = Minecraft.getInstance().getWindow().getGuiScale() * Math.hypot(matrix.m00(), matrix.m01());
+        double feather = GamblingVisualLayout.dialFeather(pixelsPerUnit);
+        int segments = GamblingVisualLayout.dialSegments((r + 4.35) * pixelsPerUnit);
+        DoubleToIntFunction active = phase -> spectrum(theme, phase);
         GamblingMesh.draw(g, mesh -> {
-            mesh.arc(x, y, 0, r, 0, 1, 0.65, phase -> theme.inset());
-            mesh.arc(x, y, inner, r, 0, 1, 0.6, phase -> theme.card);
-            mesh.arc(x, y, r + 3.1, r + 4.35, 0, 1, 0.55, phase -> theme.dialEdge());
-            mesh.arc(x, y, r + 3.1, r + 4.35, start, chance, 0.55, phase -> spectrum(theme, phase));
+            mesh.arc(x, y, 0, inner, 0, 1, 0, segments, phase -> theme.inset());
+            wheelBand(mesh, x, y, inner, r, start, chance, feather, segments, theme.card, active);
+            wheelBand(mesh, x, y, r + 3.1, r + 4.35, start, chance, feather, segments, theme.dialEdge(), active);
             if (glow > 0) {
                 double edge = r + 3.725;
                 int transparent = alpha(flash, 0), hot = alpha(flash, (int) (175 * glow));
-                for (int i = 0; i < 256; i++) {
-                    double from = i / 256.0, to = (i + 1) / 256.0;
+                for (int i = 0; i < segments; i++) {
+                    double from = i / (double) segments, to = (i + 1) / (double) segments;
                     mesh.radialQuad(x, y, edge - 7, edge, from, to, transparent, transparent, hot, hot);
                     mesh.radialQuad(x, y, edge, edge + 8, from, to, hot, hot, transparent, transparent);
                 }
-                mesh.arc(x, y, r + 3.1, r + 4.35, 0, 1, 0.55, phase -> alpha(flash, (int) (255 * glow)));
+                mesh.arc(x, y, r + 3.1, r + 4.35, 0, 1, feather, segments, phase -> alpha(flash, (int) (255 * glow)));
             }
-            mesh.arc(x, y, inner, r, start, chance, 0.65, phase -> spectrum(theme, phase));
             for (int i = 0; i < 32; i++) {
                 double turn = i / 32.0;
                 double length = i % 8 == 0 ? 2.2 : 1.05;
@@ -43,8 +48,40 @@ final class GamblingPlots {
             double sx = Math.cos(angle) * 2.8, sy = Math.sin(angle) * 2.8;
             var left = new Point(tail.x() - sx, tail.y() - sy);
             var right = new Point(tail.x() + sx, tail.y() + sy);
-            mesh.arc(tip.x(), tip.y(), 0, 1.9, 0, 1, 3.2, phase -> alpha(theme.accent, 95));
+            mesh.arc(tip.x(), tip.y(), 0, 1.9, 0, 1, 3.2, 28, phase -> alpha(theme.accent, 95));
             mesh.triangle(tip, left, right, theme.text);
+        });
+    }
+
+    private static void wheelBand(GamblingMesh mesh, double x, double y, double inner, double outer,
+                                  double start, double chance, double feather, int segments,
+                                  int inactive, DoubleToIntFunction active) {
+        mesh.arc(x, y, inner, outer, start, chance, feather, segments, active);
+        mesh.arc(x, y, inner, outer, start + chance, 1 - chance, feather, segments, phase -> inactive);
+    }
+
+    static void balanceHalo(GuiGraphics g, double x, double y, int labelWidth, int color, int opacity, boolean low) {
+        double left = x - labelWidth / 2.0 + 2, right = x + labelWidth / 2.0 - 2;
+        double radius = 7.5;
+        int segments = low ? 8 : 14;
+        int bands = 4;
+        GamblingMesh.draw(g, mesh -> {
+            int inner = alpha(color, opacity);
+            for (int band = 0; band < bands; band++) {
+                double t = (band + 1.0) / bands;
+                double from = radius * band / bands, to = radius * t;
+                int outer = alpha(color, (int) Math.round(opacity * (1 - t * t * (3 - 2 * t))));
+                for (int side : new int[]{-1, 1}) {
+                    mesh.quad(new Point(left, y + side * from), inner, new Point(right, y + side * from), inner,
+                            new Point(right, y + side * to), outer, new Point(left, y + side * to), outer);
+                }
+                for (int i = 0; i < segments; i++) {
+                    double a = i / (2.0 * segments), b = (i + 1) / (2.0 * segments);
+                    mesh.radialQuad(right, y, from, to, a, b, inner, inner, outer, outer);
+                    mesh.radialQuad(left, y, from, to, .5 + a, .5 + b, inner, inner, outer, outer);
+                }
+                inner = outer;
+            }
         });
     }
 

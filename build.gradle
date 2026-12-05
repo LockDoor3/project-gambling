@@ -259,3 +259,17 @@ tasks.register('checkLocales') {
 tasks.named('check').configure { dependsOn 'checkLocales' }
 
 
+
+tasks.register('slotsSimulation', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.gambling.SlotsSimulation'
+}
+
+tasks.register('slotsStateTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.gambling.SlotsStateTest'
+}
+
+tasks.named('check').configure { dependsOn 'slotsStateTest' }

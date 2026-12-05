@@ -3,7 +3,6 @@ package com.sss.gambling;
 import java.math.BigInteger;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 final class GamblingRules {
@@ -12,7 +11,8 @@ final class GamblingRules {
     static final int CRASH_MAX_MULTIPLIER = 1000 * HUNDREDTHS;
     static final long MAX_AMOUNT = 1_000_000_000_000L;
     static final long MAX_INPUT = 100 * MAX_AMOUNT;
-    private static final Pattern EMC_INPUT = Pattern.compile("(\\d+(?:[.,]\\d+)?)(kk|[kmbt])?");
+    private static final String EMC_SUFFIXES = "KkMmBbTtКкМмБбВвТт";
+    private static final Pattern EMC_INPUT = Pattern.compile("([0-9]+(?:[.,][0-9]+)?)([" + EMC_SUFFIXES + "]*)");
     private static final Pattern CRASH_AUTO_INPUT = Pattern.compile("[0-9]+(?:[.,][0-9]{1,2})?");
     static final int ROULETTE_CHOICES = 6;
     static final int MINE_CELLS = 25;
@@ -25,19 +25,27 @@ final class GamblingRules {
                 .divide(BigInteger.valueOf(denominator)).longValueExact();
     }
 
+    static boolean acceptsEmcInput(String text) {
+        return text.chars().allMatch(c -> c >= '0' && c <= '9' || c == '.' || c == ','
+                || EMC_SUFFIXES.indexOf(c) >= 0);
+    }
+
     static long parseEmc(String text) {
-        var match = EMC_INPUT.matcher(text.toLowerCase(Locale.ROOT));
+        var match = EMC_INPUT.matcher(text);
         if (!match.matches()) return 0;
-        int exponent = switch (match.group(2) == null ? "" : match.group(2)) {
-            case "k" -> 3;
-            case "kk", "m" -> 6;
-            case "b" -> 9;
-            case "t" -> 12;
-            default -> 0;
-        };
+        int exponent = 0;
+        for (int i = match.start(2); i < match.end(2); i++) {
+            exponent += switch (Character.toUpperCase(text.charAt(i))) {
+                case 'K', 'К' -> 3;
+                case 'M', 'М' -> 6;
+                case 'B', 'Б', 'В' -> 9;
+                default -> 12;
+            };
+            // Beyond this a nonzero value cannot fit, even with all available fractional digits.
+            if (exponent - 19 > match.end(1) - match.start(1)) return 0;
+        }
         try {
-            long value = new BigDecimal(match.group(1).replace(',', '.')).scaleByPowerOfTen(exponent).longValueExact();
-            return value <= MAX_INPUT ? value : 0;
+            return new BigDecimal(match.group(1).replace(',', '.')).scaleByPowerOfTen(exponent).longValueExact();
         } catch (ArithmeticException ignored) {
             return 0;
         }

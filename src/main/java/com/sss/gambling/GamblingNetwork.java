@@ -3,6 +3,7 @@ package com.sss.gambling;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,25 +13,38 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 final class GamblingNetwork {
-    static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5;
-    static final int CASH_OUT = 6, MINE_REVEAL = 7, MINE_CASH_OUT = 8;
+    static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5, SLOTS = 6;
+    static final int CASH_OUT = 7, MINE_REVEAL = 8, MINE_CASH_OUT = 9, SLOTS_NEXT = 10, SLOTS_ACK = 11, MINE_RANDOM = 12;
     static final int HISTORY_PER_GAME = 100;
-    static final int HISTORY_LIMIT = CASES * HISTORY_PER_GAME;
+    static final int HISTORY_LIMIT = SLOTS * HISTORY_PER_GAME;
     static final int EMC_DECIMAL_LENGTH = 32767;
-    static final UUID EMPTY = new UUID(0, 0);
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(ProjectEGambling.ID, "main"), () -> "16", "16"::equals, "16"::equals);
+    private static final class PacketDefaults {
+        private static final UUID NO_ROUND = new UUID(0, 0);
+    }
 
-    record Request(int action, int menu, UUID token, long wager, long target, int choice) {
+    static final UUID EMPTY = PacketDefaults.NO_ROUND;
+    private static final String PROTOCOL = "19";
+    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation(ProjectEGambling.ID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
+
+    record Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound) {
+        Request(int action, int menu, UUID token, long wager, long target, int choice) {
+            this(action, menu, token, wager, target, choice, PacketDefaults.NO_ROUND);
+        }
         void write(FriendlyByteBuf b) {
             b.writeByte(action).writeInt(menu);
             b.writeUUID(token);
             b.writeLong(wager).writeLong(target).writeByte(choice);
+            if (action == MINE_RANDOM) b.writeUUID(mineRound);
         }
 
         static Request read(FriendlyByteBuf b) {
-            return new Request(b.readUnsignedByte(), b.readInt(), b.readUUID(), b.readLong(),
-                    b.readLong(), b.readUnsignedByte());
+            int action = b.readUnsignedByte(), menu = b.readInt();
+            UUID token = b.readUUID();
+            long wager = b.readLong(), target = b.readLong();
+            int choice = b.readUnsignedByte();
+            return new Request(action, menu, token, wager, target, choice,
+                    action == MINE_RANDOM ? b.readUUID() : PacketDefaults.NO_ROUND);
         }
     }
 
@@ -90,8 +104,9 @@ final class GamblingNetwork {
         }
     }
 
-    record MineBoard(int count, int revealed, int exploded, int visibleMines, long wager, long payout, boolean active) {
-        static final MineBoard EMPTY = new MineBoard(0, 0, -1, 0, 0, 0, false);
+    record MineBoard(int count, int revealed, int exploded, int visibleMines, long wager, long payout,
+                     boolean active, UUID roundId) {
+        static final MineBoard EMPTY = new MineBoard(0, 0, -1, 0, 0, 0, false, PacketDefaults.NO_ROUND);
     }
 
     record Totals(String turnover, String paid, String net, long rounds, long wins, long losses, boolean partial) {
@@ -109,7 +124,7 @@ final class GamblingNetwork {
     record State(int menu, UUID token, String balance, Limits limits, int crashTime,
                  int cap, long wager, String status, long played, long wins, String net,
                  String turnover, String paid, boolean partialTotals, List<Result> history, MineBoard mines,
-                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady) {
+                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady, CompoundTag slots) {
         void write(FriendlyByteBuf b) {
             b.writeInt(menu);
             b.writeUUID(token).writeUtf(balance, EMC_DECIMAL_LENGTH);
@@ -123,9 +138,11 @@ final class GamblingNetwork {
             history.forEach(result -> result.write(b));
             b.writeByte(mines.count()).writeInt(mines.revealed()).writeByte(mines.exploded()); b.writeInt(mines.visibleMines());
             b.writeLong(mines.wager()).writeLong(mines.payout()).writeBoolean(mines.active());
+            b.writeUUID(mines.roundId());
             gameTotals.forEach(total -> total.write(b));
             casesStats.write(b);
             b.writeBoolean(betReady);
+            b.writeNbt(slots);
         }
 
         static State read(FriendlyByteBuf b) {
@@ -145,11 +162,11 @@ final class GamblingNetwork {
             List<Result> history = new ArrayList<>(count);
             for (int i = 0; i < count; i++) history.add(Result.read(b));
             MineBoard mines = new MineBoard(b.readUnsignedByte(), b.readInt(), b.readByte(), b.readInt(),
-                    b.readLong(), b.readLong(), b.readBoolean());
-            List<Totals> totals = new ArrayList<>(CASES + 1);
-            for (int i = 0; i <= CASES; i++) totals.add(Totals.read(b));
+                    b.readLong(), b.readLong(), b.readBoolean(), b.readUUID());
+            List<Totals> totals = new ArrayList<>(SLOTS + 1);
+            for (int i = 0; i <= SLOTS; i++) totals.add(Totals.read(b));
             return new State(menu, token, balance, limits, crash, cap, wager, status, played, wins, net,
-                    turnover, paid, partial, history, mines, totals, CasesStatistics.read(b), b.readBoolean());
+                    turnover, paid, partial, history, mines, totals, CasesStatistics.read(b), b.readBoolean(), b.readNbt());
         }
     }
 

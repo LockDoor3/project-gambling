@@ -1,5 +1,6 @@
 package com.sss.gambling;
 
+import java.math.BigInteger;
 import java.util.Random;
 
 public final class GamblingRulesTest {
@@ -9,6 +10,9 @@ public final class GamblingRulesTest {
     private static final long LARGE_LEGACY_MINES_PAYOUT = 5_200_300_000_000_000_000L;
 
     public static void main(String[] args) {
+        checkAdaptiveInterface();
+        checkFullscreenDetails();
+        checkRandomMineTile();
         checkCases();
         GamblingPaletteTest.verify();
         checkReleaseCompatibility();
@@ -73,7 +77,12 @@ public final class GamblingRulesTest {
                 && GamblingRules.parseEmc("1m") == 1_000_000 && GamblingRules.parseEmc("1.5K") == 1500
                 && GamblingRules.parseEmc("2,5b") == 2_500_000_000L && GamblingRules.parseEmc("1t") == 1_000_000_000_000L,
                 "EMC abbreviations");
-        check(GamblingRules.parseEmc("1.001") == 0 && GamblingRules.parseEmc("5km") == 0
+        check(GamblingRules.parseEmc("1.001") == 0 && GamblingRules.parseEmc("5km") == 5_000_000_000L
+                && GamblingRules.parseEmc("1KKK") == GamblingRules.parseEmc("1б")
+                && GamblingRules.parseEmc("1,25мК") == 1_250_000_000L
+                && GamblingRules.parseEmc("1MM") == GamblingRules.parseEmc("1Т")
+                && GamblingRules.parseEmc("9223372036854775807") == Long.MAX_VALUE
+                && GamblingRules.parseEmc("9223372036854775808") == 0
                 && GamblingRules.parseEmc("9999999999999t") == 0, "Invalid or oversized input");
         check(GamblingRules.multiply(GamblingRules.MAX_AMOUNT, 10_000, 100) == 100_000_000_000_000L,
                 "Large wager multiplication");
@@ -104,6 +113,122 @@ public final class GamblingRulesTest {
                 check(maxStakePayout < 300 * GamblingRules.MAX_AMOUNT, "Mines payout stays below 300x at 100% RTP");
             }
         }
+    }
+
+    private static void checkAdaptiveInterface() {
+        for (int[] viewport : new int[][]{{2048, 1128}, {1024, 564}, {682, 376}, {512, 282}, {409, 225}, {320, 240}, {260, 185}, {1280, 360}, {360, 860}}) {
+            int w = viewport[0], h = viewport[1];
+            var standard = GamblingLayout.target(w, h, false);
+            var expanded = GamblingLayout.target(w, h, true);
+            check(standard.width() == Math.min(600, w - 12) && standard.height() == Math.min(340, h - 12),
+                    "Preserve the standard window");
+            check(expanded.width() >= standard.width() && expanded.height() >= standard.height(),
+                    "Expanded window never shrinks the standard layout");
+            check(expanded.x() >= 6 && expanded.y() >= 6 && expanded.x() + expanded.width() <= w - 6
+                    && expanded.y() + expanded.height() <= h - 6, "Window fits the visible GUI");
+            check(expanded.sidebar() <= 119 && expanded.controls() <= 171, "Central panel receives most of the extra width");
+        }
+        var normal = GamblingLayout.target(1024, 564, false);
+        var full = GamblingLayout.target(1024, 564, true);
+        check(full.width() == 881 && full.height() == 519, "86% / 92% sizing in GUI coordinates");
+        var motion = GamblingLayout.Transition.begin(normal, full, 100, false);
+        check(motion.at(1024, 564, 150).equals(normal), "Preparation precedes movement");
+        var mid = motion.at(1024, 564, 250);
+        check(mid.width() > normal.width() && mid.width() < full.width(), "Window expands by relayout");
+        var reverse = GamblingLayout.Transition.begin(mid, normal, 250, true);
+        check(reverse.at(1024, 564, 250).equals(mid) && reverse.at(1024, 564, 550).equals(normal),
+                "Rapid reversal starts from the actual window size");
+        check(motion.at(1024, 564, 450).equals(full), "Window reaches the target at 350 ms");
+
+        java.util.function.ToIntFunction<String> measure = text -> text.length() * 6;
+        int previous = 0;
+        for (String amount : new String[]{"0", "100", "37000", "37870886", "999000000000", "12000000000000"}) {
+            var value = new BigInteger(amount);
+            var frame = new BalanceDisplay().frame(value, value, false, measure, 590, 220, 0);
+            check(frame.right() == 590 && frame.number().equals(EmcFormatter.exact(value)), "Full numbers stay numeric");
+            int width = Math.round(frame.right() - frame.left());
+            check(width > previous && width == measure.applyAsInt(frame.number()) + BalanceDisplay.PAD * 2,
+                    "Equal padding around the exact number");
+            previous = width;
+        }
+        var model = new BalanceDisplay();
+        var low = BigInteger.valueOf(100);
+        var high = BigInteger.valueOf(37_870_886);
+        var first = model.frame(low, low, false, measure, 590, 190, 0);
+        check(first.left() == model.frame(high, high, false, measure, 590, 190, 25).left(),
+                "Wider value starts from the previous width");
+        var growth = model.frame(high, high, false, measure, 590, 190, 125);
+        check(growth.left() < first.left() && growth.number().equals("100"),
+                "No long number appears before it fits");
+        var reversed = model.frame(low, low, false, measure, 590, 190, 125);
+        check(reversed.left() == growth.left(), "Balance reverses without jumping");
+        check(model.frame(low, low, false, measure, 590, 190, 325).left() == first.left(), "Balance settles in 200 ms");
+
+        var maximum = BigInteger.TEN.pow(GamblingNetwork.EMC_DECIMAL_LENGTH).subtract(BigInteger.ONE);
+        var compact = new BalanceDisplay().frame(maximum, maximum, true, measure, 220, 90, 0);
+        check(compact.number().equals("9,99e32766") && compact.right() - compact.left() <= 90,
+                "The largest network balance fits without scaling the font");
+        System.out.println("Verified adaptive window geometry, transitions and dynamic EMC balance at network limits.");
+    }
+
+    private static void checkFullscreenDetails() {
+        for (int height : new int[]{38, 72, 105, 146}) {
+            int title = height < 48 ? 12 : 18, line = height - (height < 48 ? 11 : 22);
+            for (int width : new int[]{6, 12}) {
+                var number = GamblingVisualLayout.rouletteNumber(title, line, 8, 3.6f, width, 64);
+                check(Math.abs(number.top() - title - (line - number.top() - 8 * number.scale())) < .001,
+                        "Result glyph height is balanced on both sides");
+            }
+        }
+        check(GamblingVisualLayout.mineGlyphScale(80, 76, 5, 8, 0)
+                > 2 * GamblingVisualLayout.mineGlyphScale(30, 26, 5, 8, 0), "Mine glyph grows with the face");
+        check(GamblingVisualLayout.caseIconSize(80, 95, 16) > GamblingVisualLayout.caseIconSize(42, 60, 16),
+                "Cases item grows with its container");
+        check(GamblingVisualLayout.caseIconSize(30, 24, 15) <= 5, "Case item never crosses its caption");
+        for (double pixelScale : new double[]{1, 2, 4, 8, 16}) {
+            double feather = GamblingVisualLayout.dialFeather(pixelScale);
+            check(feather > 0 && feather * pixelScale <= 1.051, "Dial edge feather stays near one physical pixel");
+        }
+        check(GamblingVisualLayout.dialSegments(850) > GamblingVisualLayout.dialSegments(60)
+                && GamblingVisualLayout.dialSegments(12_000) <= 384, "Dial subdivision grows within its budget");
+    }
+
+    private static void checkRandomMineTile() {
+        int all = (1 << GamblingRules.MINE_CELLS) - 1;
+        int closed = (1 << 2) | (1 << 11) | (1 << 24);
+        int[] picked = new int[GamblingRules.MINE_CELLS];
+        var random = new Random(2801);
+        for (int i = 0; i < 30_000; i++) {
+            int choice = MineTileChoice.choose(all & ~closed, random);
+            check((closed & (1 << choice)) != 0, "Only closed cells can be selected");
+            picked[choice]++;
+        }
+        for (int tile : new int[]{2, 11, 24})
+            check(Math.abs(picked[tile] - 10_000) < 280, "Random selection is uniform across closed cells");
+        check(MineTileChoice.choose(all, random) == -1, "The empty set cannot be opened");
+        check(MineTileChoice.choose(all & ~(1 << 24), random) == 24, "The only closed tile is always selected");
+        check(MineTileChoice.choose(all & ~(1 << 11), random) == 11, "Selection has no input for hidden mines");
+
+        var id = java.util.UUID.randomUUID();
+        var stale = java.util.UUID.randomUUID();
+        var board = new GamblingNetwork.MineBoard(3, all & ~closed, -1, 0, WAGER, 0, true, id);
+        check(MineTileChoice.matchesRound(id, id, id, board), "Request belongs to the active paid round");
+        check(!MineTileChoice.matchesRound(stale, id, id, board) && !MineTileChoice.matchesRound(id, id, stale, board)
+                && !MineTileChoice.matchesRound(id, null, id, board)
+                && !MineTileChoice.matchesRound(id, id, id, GamblingNetwork.MineBoard.EMPTY),
+                "Wrong, unpaid and ended rounds are rejected");
+
+        var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            var token = java.util.UUID.randomUUID();
+            var randomRequest = new GamblingNetwork.Request(GamblingNetwork.MINE_RANDOM, 7, token, 0, 0, 0, id);
+            var manual = new GamblingNetwork.Request(GamblingNetwork.MINE_REVEAL, 7, token, 0, 0, 24);
+            randomRequest.write(buffer);
+            manual.write(buffer);
+            check(randomRequest.equals(GamblingNetwork.Request.read(buffer)) && manual.equals(GamblingNetwork.Request.read(buffer))
+                    && !buffer.isReadable(), "Random and manual requests retain their distinct payloads");
+        } finally { buffer.release(); }
+        System.out.println("Verified uniform Mines selection, active paid round guards and the random request codec");
     }
 
     private static void checkReleaseCompatibility() {
@@ -138,8 +263,8 @@ public final class GamblingRulesTest {
                 && Double.isNaN(new GamblingNetwork.Result(id, GamblingNetwork.MINES, 1000, 0, 4).minesMultiplier())
                 && result.minesMultiplier() == 5_200_300,
                 "Legacy Mines history only displays a multiplier when it can be recovered");
-        var board = new GamblingNetwork.MineBoard(13, (1 << 12) - 1, -1, 0,
-                GamblingRules.MAX_AMOUNT, LARGE_LEGACY_MINES_PAYOUT, false);
+        var board = new GamblingNetwork.MineBoard(13, (1 << 11) - 1, -1, 0,
+                GamblingRules.MAX_AMOUNT, LARGE_LEGACY_MINES_PAYOUT, true, id);
         var caseDrop = new CasesRules.Outcome(CasesRules.Difficulty.HARD, 6, 10_000);
         var caseResult = new GamblingNetwork.Result(java.util.UUID.randomUUID(), GamblingNetwork.CASES, WAGER,
                 caseDrop.payout(WAGER), caseDrop.encode(), GamblingNetwork.Result.UNKNOWN_MINES_PAYOUT, 1_800_000_000_000L);
@@ -150,7 +275,7 @@ public final class GamblingRulesTest {
                 GamblingRules.CRASH_MAX_MULTIPLIER);
         var state = new GamblingNetwork.State(4, id, huge, limits, -1, 0, 0, "result", 12, 6, "0",
                 huge, huge, false, java.util.List.of(result, minesLoss, caseResult, oldCrash, settledCrash), board,
-                java.util.Collections.nCopies(GamblingNetwork.CASES + 1, total), caseStats, false);
+                java.util.Collections.nCopies(GamblingNetwork.SLOTS + 1, total), caseStats, false, new net.minecraft.nbt.CompoundTag());
         var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         try {
             state.write(buffer);

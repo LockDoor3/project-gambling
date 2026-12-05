@@ -89,8 +89,13 @@ final class GamblingMesh {
 
     void arc(double cx, double cy, double inner, double outer, double start, double span,
              double feather, DoubleToIntFunction color) {
+        arc(cx, cy, inner, outer, start, span, feather, SEGMENTS, color);
+    }
+
+    void arc(double cx, double cy, double inner, double outer, double start, double span,
+             double feather, int fullCircleSegments, DoubleToIntFunction color) {
         if (span <= 0) return;
-        int segments = Math.max(1, (int) Math.ceil(SEGMENTS * span));
+        int segments = Math.max(1, (int) Math.ceil(fullCircleSegments * span));
         for (int i = 0; i < segments; i++) {
             double a = (double) i / segments, b = (double) (i + 1) / segments;
             int ca = color.applyAsInt(a), cb = color.applyAsInt(b);

@@ -28,7 +28,7 @@ public final class GamblingClient {
         Component label = Component.translatable("gambling.open");
         int width = Minecraft.getInstance().font.width(label) + 14;
         int x = Math.min(parent.width - width - 2, parent.getGuiLeft() + parent.getXSize() - width);
-        int y = Math.max(1, parent.getGuiTop() - 21);
+        int y = Math.max(1, parent.getGuiTop() - 21) - 1;
         event.addListener(Button.builder(label,
                 button -> Minecraft.getInstance().setScreen(new GamblingScreen(parent)))
                 .bounds(Math.max(1, x), y, width, 20)

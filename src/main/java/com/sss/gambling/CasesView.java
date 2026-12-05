@@ -17,7 +17,6 @@ final class CasesView {
     private static final int REEL_START = 12, LANDING = REEL_START + 32;
     private static final int RESULT_FADE_MS = 340, COUNTUP_MS = 780, RESULT_EXIT_MS = 250;
     private static final int RESULT_HEIGHT = 136, FINANCIAL_DIVIDER = 106;
-    private static final float CASE_ITEM_ICON_SCALE = 1.30f;
     private static final ItemStack[] ITEMS = {
             Items.COPPER_INGOT.getDefaultInstance(), Items.IRON_INGOT.getDefaultInstance(),
             Items.GOLD_INGOT.getDefaultInstance(), Items.DIAMOND.getDefaultInstance(), Items.EMERALD.getDefaultInstance(),
@@ -49,6 +48,7 @@ final class CasesView {
         float scale() { return Math.min(1.30f, height / (float) RESULT_HEIGHT); }
         float origin(float zoom) { return top + (height - RESULT_HEIGHT * scale() * zoom) / 2; }
         float divider(float zoom) { return origin(zoom) + FINANCIAL_DIVIDER * scale() * zoom; }
+        float dividerSpan() { return Math.min(width / scale(), 295); }
     }
 
     void show(GamblingNetwork.Result result) {
@@ -105,7 +105,7 @@ final class CasesView {
     }
 
     boolean draw(GuiGraphics g, Font font, int x, int y, int w, int h, Difficulty selected,
-                 GamblingNetwork.Result result, long now) {
+                 GamblingNetwork.Result result, long now, boolean expanded) {
         insetPanel(g, x, y, w, h, palette().background);
         if (landing == null && reelDifficulty != selected) fill(selected, 0);
         if (reelDifficulty == null || w < 60 || h < 90) return false;
@@ -118,9 +118,10 @@ final class CasesView {
         boolean crossed = started >= 0 && progress < 1 && spinSoundCard >= 0
                 && centerCard > spinSoundCard && centerCard < LANDING;
         spinSoundCard = centerCard;
-        int pitch = Math.max(33, Math.min(70, (w - 12) / 5));
+        int pitch = Math.max(33, Math.min(expanded ? 112 : 70, (w - 12) / 5));
         int cardW = pitch * 4 / 5 - 2;
-        int cardH = Math.min(60, Math.max(24, Math.round((h - 88) * .33f)));
+        int maxHeight = expanded ? Math.max(60, Math.min(102, Math.round(cardW * 1.38f))) : 60;
+        int cardH = Math.min(maxHeight, Math.max(24, Math.round((h - 88) * .33f)));
         int trackX = x + 5, trackY = y + 7, trackW = w - 10;
         int trackH = (int) Math.ceil(cardH * 1.5) + Math.min(28, h / 8);
         float center = x + w / 2f, middle = trackY + trackH / 2f + 1;
@@ -205,8 +206,9 @@ final class CasesView {
         float textWidth = Math.max(font.width(itemName(item)), font.width(rarity(item))) * .60f;
         g.enableScissor(trackX, trackBottom - 4, trackX + trackWidth, (int) Math.ceil(divider));
         try {
-            CasesEffects.frameParticles(g, layout.center, trackBottom, trackWidth - 8, layout.origin(zoom),
-                    layout.scale() * zoom, divider, textWidth, item, age, emitUntil, fade);
+            float resultScale = layout.scale() * zoom;
+            CasesEffects.frameParticles(g, layout.center, trackBottom, layout.dividerSpan() * resultScale,
+                    layout.origin(zoom), resultScale, divider, textWidth, item, age, emitUntil, fade);
         } finally {
             g.disableScissor();
         }
@@ -226,10 +228,11 @@ final class CasesView {
             int edge = flash == 0 ? border(item) : CasesEffects.selectedBorder(item, border(item), flash);
             GamblingShapes.outline(g, left, top, w, h, 5, edge, surface(item));
             CasesEffects.shine(g, left, top, w, h, item, flash, now);
-            float iconSpace = h - 13;
-            scaledItem(g, item, 0, top + 1 + iconSpace / 2,
-                    Math.min(CASE_ITEM_ICON_SCALE, Math.min(w - 4, iconSpace) / 16), 1);
-            centered(g, font, label, 0, top + h - 10, w - 4, 1, cardText());
+            float labelScale = Math.min(1.35f, 1 + Math.max(0, h - 55) / 110f);
+            int caption = (int) Math.ceil(font.lineHeight * labelScale) + 5;
+            float iconSize = GamblingVisualLayout.caseIconSize(w, h, caption);
+            if (iconSize > 0) scaledItem(g, item, 0, top + 2 + (h - caption - 2) / 2f, iconSize / 16, 1);
+            centered(g, font, label, 0, top + h - caption + 1, w - 8, labelScale, cardText());
         } finally {
             g.pose().popPose();
         }
@@ -303,7 +306,7 @@ final class CasesView {
                 String payoutLabel = t("cases.payout_label").getString();
                 String netLabel = t("stats.label.net").getString();
                 float moneyScale = 1.04f + .16f * money;
-                float span = Math.min(width, 295), column = span / 2 - 7;
+                float span = layout.dividerSpan(), column = span / 2 - 7;
                 boolean stacked = column < Math.max(font.width(GamblingScreen.format(result.payout()) + " EMC"),
                         font.width(GamblingScreen.signed(BigInteger.valueOf(net)) + " EMC"));
                 GamblingShapes.rect(g, -span / 2, FINANCIAL_DIVIDER, span, 1, .2f, faded(theme.border, opacity));

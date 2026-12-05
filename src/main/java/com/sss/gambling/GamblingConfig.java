@@ -16,8 +16,8 @@ final class GamblingConfig {
     static final ForgeConfigSpec SPEC, CLIENT_SPEC;
     static final ForgeConfigSpec.IntValue RTP, MULTIPLIER, COOLDOWN;
     static final ForgeConfigSpec.LongValue MIN, MAX;
-    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES;
-    static final ForgeConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND;
+    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS;
+    static final ForgeConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI;
     static final ForgeConfigSpec.EnumValue<GamblingPalette> GUI_THEME;
     static final ForgeConfigSpec.EnumValue<CasesSpeed> CASES_SPEED;
     static final ForgeConfigSpec.EnumValue<CasesQuality> CASES_QUALITY;
@@ -42,12 +42,15 @@ final class GamblingConfig {
         UPGRADER = b.define("upgraderEnabled", true);
         MINES = b.define("minesweeperEnabled", true);
         CASES = b.define("casesEnabled", true);
+        SLOTS = b.define("slotsEnabled", true);
         SERVER_IMPORTED = b.comment("Whether legacy settings from pre-release builds have been imported.")
                 .define("legacyImported", false);
         SPEC = b.build();
         var client = new ForgeConfigSpec.Builder();
         GUI_THEME = client.comment("Color theme used by the Project Gambling interface.")
                 .defineEnum("theme", GamblingPalette.BLUE);
+        FULLSCREEN_UI = client.comment("Expand the Project Gambling window inside Minecraft.")
+                .define("fullscreenUi", false);
         RESULT_SOUNDS = client.define("resultSounds", true);
         CASES_SPIN_SOUND = client.define("casesSpinSound", true);
         RESULT_VOLUME = client.defineInRange("resultVolume", 100, 0, 100);
@@ -73,7 +76,7 @@ final class GamblingConfig {
     static GamblingNetwork.Limits limits() {
         return new GamblingNetwork.Limits(RTP.get(), Math.min(MIN.get(), MAX.get()), MAX.get(),
                 MULTIPLIER.get(), (CRASH.get() ? 1 : 0) | (ROULETTE.get() ? 2 : 0)
-                        | (UPGRADER.get() ? 4 : 0) | (MINES.get() ? 8 : 0) | (CASES.get() ? 16 : 0));
+                        | (UPGRADER.get() ? 4 : 0) | (MINES.get() ? 8 : 0) | (CASES.get() ? 16 : 0) | (SLOTS.get() ? 32 : 0));
     }
 }
 

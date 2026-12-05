@@ -41,6 +41,8 @@ enum GamblingPalette {
     int secondaryText() { return this == WHITE ? mix(secondary, text, .18f) : secondary; }
     int accentText() { return accent; }
     int balanceSurface() { return this == WHITE ? panel : background; }
+    int balanceLabel() { return mix(accent, text, .42f); }
+    int balanceGlowOpacity(boolean low) { return flat() ? (low ? 29 : 53) : (low ? 60 : 90); }
     int raisedDepth() { return this == BLUE ? 0xFF162633 : mix(card, shadow(), .30f); }
     int selectedDepth() { return this == BLUE ? 0xFF123C69 : mix(active, shadow(), .28f); }
     int raisedText() { return this == BLUE ? 0xFFBBCDDD : mix(text, secondary, .22f); }

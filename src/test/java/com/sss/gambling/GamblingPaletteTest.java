@@ -9,6 +9,8 @@ final class GamblingPaletteTest {
                 readable(theme, theme.secondaryText(), surface, "secondary text");
             }
             readable(theme, theme.accent, theme.balanceSurface(), "EMC balance");
+            int glow = GamblingPalette.mix(theme.background, theme.accent, theme.balanceGlowOpacity(false) / 255f);
+            readable(theme, theme.balanceLabel(), glow, "EMC label over glow");
             readable(theme, theme.winChipText(), theme.winSurface(), "win badge");
             readable(theme, theme.lossChipText(), theme.lossSurface(), "loss badge");
             readable(theme, theme.winText(), theme.background, "win result");

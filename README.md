@@ -33,7 +33,7 @@ See the [installation guide](docs/INSTALL.md) for singleplayer, dedicated server
 
 > All wagers and payouts use in-game EMC only.
 
-## Five ways to play
+## Six ways to play
 
 | Game | How it works |
 | --- | --- |
@@ -42,10 +42,11 @@ See the [installation guide](docs/INSTALL.md) for singleplayer, dedicated server
 | **Upgrader** | Set a target payout and see your chance of success before betting. Use a probability or multiplier preset to fill the target. |
 | **Mines** | Set 1–24 mines on a 5×5 board. Open safe tiles to raise the multiplier, then cash out. Auto-open can pick one tile at a time. |
 | **Cases** | Choose one of three difficulties and open a case for an EMC payout. See the [eight drops and their probabilities](docs/CASES.md). |
+| **Slots** | Six reels, 51 paylines, cascades, and bonus spins. [Rules and measured RTP](docs/SLOTS.md). |
 
 ## History, settings, and languages
 
-- **History and statistics** — review up to 100 rounds per game and up to 500 across all five games. Lifetime statistics include total wagered, total paid out, net result, and win rate.
+- **History and statistics** — review up to 100 rounds per game and up to 600 across all six games. Lifetime statistics include total wagered, total paid out, net result, and win rate.
 - **EMC shortcuts** — enter a wager as `1k`, `1kk` or `1m`, `1b`, or `1t`. Decimal shortcuts such as `1.5k` work when they resolve to whole EMC.
 - **Interface settings** — choose one of five themes and a graphics preset. Adjust spin durations and sound volume. Cases spin sounds can be turned off separately. Choose the interface language in Minecraft.
 

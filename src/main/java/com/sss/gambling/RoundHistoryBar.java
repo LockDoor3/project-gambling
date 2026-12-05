@@ -112,6 +112,7 @@ final class RoundHistoryBar {
                     : String.format(Locale.ROOT, "%.2f%%", (result.detail() - 2) / 10_000.0);
             case MINES -> minesLabel(result);
             case CASES -> CasesView.multiplier(CasesRules.Outcome.decode(result.detail()).multiplier());
+            case SLOTS -> multiple(result.detail() / 100.0);
             default -> multiple((double) result.payout() / result.wager());
         };
     }
