@@ -15,11 +15,11 @@ See the [installation guide](docs/INSTALL.md) for downloads, client and dedicate
 - **Upgrader.** Enter a wager and target payout or use the 1.5×, 2×, 5×, or 10× target presets. The colored dial shows the chance and its rating. The win chance is RTP × wager ÷ target payout. The minimum is 1%, and the absolute maximum is 100× the wager.
 - **Minesweeper.** Choose between 1 and 24 mines on a 5×5 board. Safe tiles animate when revealed. Hitting a mine reveals all mine positions. The center of the cash-out button shows the current multiplier. Growth slows above 50×, and the highest possible multiplier stays below 300×. The slowdown lowers the expected return for deep runs. Finding every safe tile pays out automatically.
 
-Gambling uses your ProjectE EMC balance and saves statistics and the latest 50 results. Closing Gambling keeps Crash and Minesweeper rounds active while the Transmutation screen remains open. Leaving Transmutation or disconnecting settles the active round as a loss. After an unplanned restart, the server refunds unsettled wagers that were saved in player data.
+Gambling uses your ProjectE EMC balance and saves statistics and up to 100 recent results per game. Closing Gambling keeps Crash and Minesweeper rounds active while the Transmutation screen remains open. Leaving Transmutation or disconnecting settles the active round as a loss. After an unplanned restart, the server refunds unsettled Crash and Mines wagers that were saved in player data. Slots rounds and Lottery tickets retain their stored progress.
 
 Statistics show total wagered, total paid out, net result, completed rounds, wins, and win rate. For saves from earlier versions, wager and payout totals are recovered from the retained history and marked if older rounds could not be included.
 
-The compact history is game-specific. Select its history button to show that game's last 100 rounds, or use History in the sidebar to see up to 600 rounds across all six games, newest first. Lifetime statistics include rounds that have aged out of history. A settled round is revealed locally once its animation ends. Upgrader records that predate chance tracking are available in the full list.
+The compact history is game-specific. Select its history button to show that game's last 100 rounds, or use History in the sidebar to see up to 700 rounds across all seven games, newest first. Lifetime statistics include rounds that have aged out of history. A settled round is revealed locally once its animation ends. Upgrader records that predate chance tracking are available in the full list.
 
 Statistics can be filtered by game. Per-game totals include all new rounds and any older rounds retained at the time of the upgrade. The interface marks partial totals when earlier round records were already unavailable.
 
@@ -29,13 +29,17 @@ In Minesweeper, Auto-open picks unopened tiles one at a time, only in the active
 
 Settings let you choose separate durations of 1.0–3.0 seconds for Roulette and Upgrader. Cases has its own speed control on the wager panel with Normal (4 seconds), Fast (2.8 seconds), and Very Fast (1 second). Duration changes apply to the next round. Minesweeper tiles animate for 500 ms without delaying tile selection.
 
-Open **Settings → Theme** to choose Blue, Gray, Purple, Green, or White. Each option previews its colors. Changes apply immediately and the client remembers your choice.
+Open **Settings → Theme** to choose Blue, Gray, Purple, Green, or White. Each option previews its colors. Changes apply immediately and the client remembers your choice. Fullscreen expands the interface within the Minecraft window.
 
 Wager and target fields accept EMC shortcuts such as `1k`, `1kk`, `1m`, `1b`, and `1t`. Decimal quantities such as `1.5k` are accepted when they resolve to a whole number of EMC.
 
 ## Slots
 
 See the [Slots guide](docs/SLOTS.md) for paytables, paylines, bonus offers, and the measured RTP.
+
+## Lottery
+
+See the [Lottery guide](docs/LOTTERY.md) for Lucky Scratch, Treasure Map, payouts, and saved tickets.
 
 ## Configuration
 

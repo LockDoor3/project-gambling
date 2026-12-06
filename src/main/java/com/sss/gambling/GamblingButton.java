@@ -15,6 +15,7 @@ final class GamblingButton extends Button {
             {"#..#..#.", "........", ".#..#..#", "........", "#..#..#.", "........", ".#..#..#", "........"},
             {".######.", "#......#", "#......#", "########", "#..##..#", "#......#", "#......#", ".######."},
             {".######.", "#..#...#", "#..#...#", "#..###.#", "#......#", "#......#", "#......#", ".######."},
+            {"........", ".######.", "##.#..##", ".#.#..#.", ".#.#..#.", "##.#..##", ".######.", "........"},
             {"########", "#......#", "#.#.##.#", "#.#....#", "#.###..#", "#......#", "########", "..#..#.."},
             {"......##", "......##", "...##.##", "...##.##", "##.##.##", "##.##.##", "##.##.##", "########"},
             {"..####..", ".#....#.", "##.##.##", "#.#..#.#", "#.#..#.#", "##.##.##", ".#....#.", "..####.."}
@@ -26,7 +27,7 @@ final class GamblingButton extends Button {
     private boolean raised;
     private boolean fitLabel;
     private boolean wrapLabel;
-    private boolean lightning;
+    private boolean lightning, lotteryFace;
     private Component description;
     private GamblingPalette preview;
     private float navigation;
@@ -54,6 +55,8 @@ final class GamblingButton extends Button {
     void wrapLabel() { wrapLabel = true; }
 
     void lightning() { lightning = true; }
+
+    void lotteryFace() { lotteryFace = true; }
 
     void card(int icon, Component description) {
         setIcon(icon);
@@ -95,6 +98,12 @@ final class GamblingButton extends Button {
         if (raised) navigation += ((active || wrapLabel ? selected : 0) - navigation) * dt;
         press += ((animated && pressedAt != 0 && now - pressedAt < 70 ? 1 : 0) - press) * dt;
         last = now;
+        if (lotteryFace) {
+            var font = Minecraft.getInstance().font;
+            LotteryPanels.action(g, font, new GamblingCards.Box(getX(), getY(), width, height),
+                getMessage(), active, hover, press, primary);
+            return;
+        }
         if (description != null) {
             renderCard(g, now);
             return;

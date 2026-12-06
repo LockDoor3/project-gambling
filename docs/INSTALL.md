@@ -10,7 +10,7 @@
 | Java | 17 |
 | Loader | [Forge 47.4.28 or later in 47.x][forge] |
 | ProjectE | [PE1.0.1][projecte] |
-| Project Gambling | `ProjectGambling-1.0.3-1.20.1.jar` |
+| Project Gambling | `ProjectGambling-1.0.4-1.20.1.jar` |
 
 Download ProjectE and [Project Gambling][curseforge] separately for Minecraft 1.20.1.
 
@@ -33,7 +33,7 @@ The loader creates the world configuration at `<world>/serverconfig/projecte_gam
 
 1. Stop Minecraft or the server and back up the world folder.
 2. Move the older Gambling JAR out of `mods/`, then place the new JAR there. Update both sides in multiplayer.
-3. Load the world. The mod migrates supported legacy settings, player history, and statistics. Values already customized in the new config take precedence.
+3. Load the world. The mod migrates supported legacy settings, player history, and statistics. Keep the existing client and world configs. Version 1.0.4 retains stored history, statistics, active Slots rounds and Lottery tickets. Crash and Mines use their existing restart rules.
 
 To roll back, restore the world backup made before the upgrade.
 

@@ -273,14 +273,20 @@ public final class GamblingRulesTest {
         var settledCrash = new GamblingNetwork.Result(java.util.UUID.randomUUID(), GamblingNetwork.CRASH,
                 50_000, 49_999_500, 99_999, GamblingNetwork.Result.UNKNOWN_MINES_PAYOUT, 1_800_000_000_000L,
                 GamblingRules.CRASH_MAX_MULTIPLIER);
+        var ticket = LotteryState.newTicket(id, java.util.UUID.randomUUID(), LotteryRules.Type.TREASURE, 1000, new java.util.Random(8));
+        long[] scratchRows = new long[LotteryScratch.SIZE];
+        scratchRows[32] = 1L << 32;
+        check(LotteryState.scratch(ticket, 2, new LotteryScratch(scratchRows)), "Partial scratch reserves one cell");
+        var lotteryPacket = new net.minecraft.nbt.CompoundTag();
+        lotteryPacket.put("active", LotteryState.publicTicket(ticket));
         var state = new GamblingNetwork.State(4, id, huge, limits, -1, 0, 0, "result", 12, 6, "0",
                 huge, huge, false, java.util.List.of(result, minesLoss, caseResult, oldCrash, settledCrash), board,
-                java.util.Collections.nCopies(GamblingNetwork.SLOTS + 1, total), caseStats, false, new net.minecraft.nbt.CompoundTag());
+                java.util.Collections.nCopies(GamblingNetwork.LOTTERY + 1, total), caseStats, false, new net.minecraft.nbt.CompoundTag(), lotteryPacket);
         var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         try {
             state.write(buffer);
             check(state.equals(GamblingNetwork.State.read(buffer)) && !buffer.isReadable(),
-                    "Exact large balances, Mines payouts and round IDs survive the packet codec");
+                    "Exact EMC, Mines payouts and masked Lottery snapshots survive the packet codec");
         } finally {
             buffer.release();
         }

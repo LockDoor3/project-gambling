@@ -1,4 +1,4 @@
-# Slots · Forge 1.20.1
+# Slots · Project Gambling 1.0.4
 
 Slots uses the ProjectE EMC balance. Open the Gambling menu from a transmutation table or tablet and choose Slots. Select a wager and click Spin or the reel board. The adjacent lightning button switches from Normal (1 second) to Instant (0.5 seconds). The server requires at least 100 EMC and also applies the world's configured wager limits. Bonus Buy requires a base wager of at least 10,000 EMC and charges the advertised price.
 
@@ -29,7 +29,7 @@ The five coin denominations 2×, 5×, 10×, 25× and 50× have conditional proba
 
 A Wild substitutes for paying symbols. In Bonus and Super Bonus it stays pinned until the feature ends, including retriggers and an upgrade to Super Bonus. An all-Wild line pays at the enchanted golden apple rate at most once per spin. A colored Sticky Wild appears only in Super Bonus. It multiplies the running product once when included in any paying line and becomes a regular pinned Wild at the same position. Several winning lines through the same cell share one activation.
 
-The 51 lines are listed below. Digits are row indices 0–4 from top to bottom, with one digit per reel. Mirroring means replacing each digit r with 4 − r. All lines are previewable in Paytable.
+The 51 lines are listed below. Digits are row indices 0–4 from top to bottom, with one digit per reel. Mirroring means replacing each digit r with 4 − r. All lines are previewable by category in Paytable, including a demonstration with Wild and a payout example at 1,000 EMC.
 
 | Family | Lines |
 | --- | --- |
@@ -42,6 +42,8 @@ The 51 lines are listed below. Digits are row indices 0–4 from top to bottom, 
 All winning lines in a cascade contribute to its payout. Winning cells are removed once. Gravity compacts each segment around its locked cells. A spin has at most 12 paying cascades. The paid round ends at a combined 50,000× payout, calculated from the base wager. Individual cascade payouts round down to whole EMC and purchases round up. The normal server maximum remains below the long arithmetic limit for Slots.
 
 ## Bonus rules
+
+The result screen of a purchased bonus can reopen the same original offer at its original wager. A separate confirmation is required before EMC is charged. Retriggers and an upgrade to Super Bonus do not change the original offer.
 
 Three locked stars award 10 Bonus spins. Three locked hearts award 10 Super Bonus spins and take priority if both thresholds are reached together. A Bonus can advance to Super Bonus, retaining payout and remaining spins and adding five spins. The Super Bonus multiplier starts at 1× on this transition. Retriggers add five spins up to 40 total bonus spins in a paid round. Used scatters are consumed. A completed bonus clears the pinned symbols. Max Win ends the entire sequence.
 

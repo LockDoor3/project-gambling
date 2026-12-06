@@ -15,6 +15,14 @@ final class GamblingSounds {
     static final RegistryObject<SoundEvent> LOSE = register("lose");
     static final RegistryObject<SoundEvent> SPIN = register("spin");
     static final RegistryObject<SoundEvent> WIN_X50 = register("win_x50");
+    static final RegistryObject<SoundEvent> LOTTERY_SCRATCH = register("lottery_scratch");
+    static final RegistryObject<SoundEvent> LOTTERY_PURCHASE = register("lottery_purchase");
+    static final RegistryObject<SoundEvent> LOTTERY_REVEAL = register("lottery_reveal");
+    static final RegistryObject<SoundEvent> LOTTERY_MULTIPLIER = register("lottery_multiplier");
+    static final RegistryObject<SoundEvent> LOTTERY_TNT = register("lottery_tnt");
+    static final RegistryObject<SoundEvent> LOTTERY_HEART = register("lottery_heart");
+    static final RegistryObject<SoundEvent> LOTTERY_MATCH = register("lottery_match");
+    static final RegistryObject<SoundEvent> LOTTERY_MAX_WIN = register("lottery_max_win");
 
     static RegistryObject<SoundEvent> result(long wager, long payout) {
         if (wager <= 0 || payout == wager) return null;

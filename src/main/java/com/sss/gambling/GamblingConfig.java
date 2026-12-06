@@ -16,12 +16,12 @@ final class GamblingConfig {
     static final ForgeConfigSpec SPEC, CLIENT_SPEC;
     static final ForgeConfigSpec.IntValue RTP, MULTIPLIER, COOLDOWN;
     static final ForgeConfigSpec.LongValue MIN, MAX;
-    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS;
+    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY;
     static final ForgeConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI;
     static final ForgeConfigSpec.EnumValue<GamblingPalette> GUI_THEME;
     static final ForgeConfigSpec.EnumValue<CasesSpeed> CASES_SPEED;
     static final ForgeConfigSpec.EnumValue<CasesQuality> CASES_QUALITY;
-    static final ForgeConfigSpec.IntValue RESULT_VOLUME;
+    static final ForgeConfigSpec.IntValue RESULT_VOLUME, LOTTERY_TYPE;
     static final ForgeConfigSpec.IntValue ROULETTE_DURATION, UPGRADE_DURATION;
     static final ForgeConfigSpec.BooleanValue CRASH_AUTO;
     static final ForgeConfigSpec.IntValue CRASH_AUTO_TARGET;
@@ -43,6 +43,7 @@ final class GamblingConfig {
         MINES = b.define("minesweeperEnabled", true);
         CASES = b.define("casesEnabled", true);
         SLOTS = b.define("slotsEnabled", true);
+        LOTTERY = b.define("lotteryEnabled", true);
         SERVER_IMPORTED = b.comment("Whether legacy settings from pre-release builds have been imported.")
                 .define("legacyImported", false);
         SPEC = b.build();
@@ -58,6 +59,7 @@ final class GamblingConfig {
         UPGRADE_DURATION = client.defineInRange("upgraderTenths", 20, 10, 30);
         CASES_SPEED = client.defineEnum("casesAnimationSpeed", CasesSpeed.NORMAL);
         CASES_QUALITY = client.defineEnum("casesVisualEffects", CasesQuality.HIGH);
+        LOTTERY_TYPE = client.defineInRange("lotteryType", 0, 0, 1);
         CRASH_AUTO = client.define("crashAutoCashout", false);
         CRASH_AUTO_TARGET = client.defineInRange("crashAutoTarget", 200, 101, GamblingRules.CRASH_MAX_MULTIPLIER);
         CLIENT_IMPORTED = client.comment("Whether legacy settings from pre-release builds have been imported.")
@@ -76,7 +78,8 @@ final class GamblingConfig {
     static GamblingNetwork.Limits limits() {
         return new GamblingNetwork.Limits(RTP.get(), Math.min(MIN.get(), MAX.get()), MAX.get(),
                 MULTIPLIER.get(), (CRASH.get() ? 1 : 0) | (ROULETTE.get() ? 2 : 0)
-                        | (UPGRADER.get() ? 4 : 0) | (MINES.get() ? 8 : 0) | (CASES.get() ? 16 : 0) | (SLOTS.get() ? 32 : 0));
+                        | (UPGRADER.get() ? 4 : 0) | (MINES.get() ? 8 : 0) | (CASES.get() ? 16 : 0) | (SLOTS.get() ? 32 : 0)
+                        | (LOTTERY.get() ? 64 : 0));
     }
 }
 

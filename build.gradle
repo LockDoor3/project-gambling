@@ -273,3 +273,17 @@ tasks.register('slotsStateTest', JavaExec) {
 }
 
 tasks.named('check').configure { dependsOn 'slotsStateTest' }
+
+tasks.register('lotteryTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.gambling.LotteryTest'
+}
+
+tasks.register('lotterySimulation', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.gambling.LotterySimulation'
+}
+
+tasks.named('check').configure { dependsOn 'lotteryTest' }

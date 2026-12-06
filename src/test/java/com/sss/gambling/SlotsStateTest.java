@@ -22,6 +22,7 @@ public final class SlotsStateTest {
         verifyTokensAndEmc();
         verifyStickyWild();
         verifyPurchaseStart();
+        verifyRepeatQuoteAndLines();
         verifyCardGeometry();
         require(SlotsEffects.intensity(4999, 100) == 1 && SlotsEffects.intensity(5000, 100) == 2
                 && SlotsEffects.intensity(10_000, 100) == 3 && SlotsEffects.intensity(50_000, 100) == 5
@@ -318,6 +319,34 @@ public final class SlotsStateTest {
             public int nextInt(int bound) { return index < tickets.size() ? tickets.get(index++) : super.nextInt(bound); }
         };
         return spin(round, random, true);
+    }
+
+    private static void verifyRepeatQuoteAndLines() {
+        var summary = new CompoundTag();
+        summary.putUUID("id", UUID.randomUUID());
+        summary.putInt("completed", SUPER);
+        summary.putLong("wager", 50_000);
+        require(SlotsPurchase.repeatOffer(summary) == 0, "Natural bonus does not offer a repeat");
+        for (int offer = 1; offer <= BUYS.size(); offer++) {
+            summary.putInt("buy", offer);
+            var quote = SlotsPurchase.quote(summary, 1000, 50_000, offer, true);
+            require(quote != null && quote.offer() == offer, "Repeat uses original offer even when it finishes as Super Bonus");
+            require(quote.confirms(summary, 1001, 50_000, offer), "Repeat binds the settled round and its wager");
+            require(!quote.confirms(summary, 1001, 50_001, offer), "Repeat rejects a changed wager");
+            require(!quote.confirms(summary, 70_000, 50_000, offer), "Quote expires");
+            var next = summary.copy();
+            next.putUUID("id", UUID.randomUUID());
+            require(!quote.confirms(next, 1001, 50_000, offer), "Old quote cannot apply to the next round");
+            next = summary.copy();
+            next.putBoolean("active", true);
+            require(!quote.confirms(next, 1001, 50_000, offer), "An active bonus cannot be repurchased");
+        }
+        require(SlotsLinePreview.categories().stream().map(java.util.List::size).toList().equals(java.util.List.of(5, 6, 12, 12, 16)),
+            "Five preview groups contain all 51 server lines");
+        for (var line : LINES) {
+            require(SlotsLinePreview.units(line) == (line.cells().length == 5 ? VERTICAL[2] : HORIZONTAL[2]),
+                "Preview payout comes from the live paytable");
+        }
     }
 
     private static void verifyMotion() {

@@ -8,7 +8,7 @@ import static com.sss.gambling.GamblingTheme.*;
 
 final class GamblingCards {
     private static final float CORNER = 8;
-    private static final int[] GAMES = {0xff469cdb, 0xffca647d, 0xffba8550, 0xff43a484, 0xff8a70ce, 0xff4294a5};
+    private static final int[] GAMES = {0xff469cdb, 0xffca647d, 0xffba8550, 0xff43a484, 0xff8a70ce, 0xff4294a5, 0xffc28bd9};
 
     record Box(int x, int y, int w, int h) {
         int center() { return x + w / 2; }

@@ -27,6 +27,10 @@ final class SlotsView {
     enum Dialog { AUTO, BUY, BUY_CONFIRM, RESET, PAYTABLE }
     private Dialog dialog;
     private long buyPressedAt;
+    private long quotedWager;
+    private boolean repeatPurchase, quoteSent, quoteReady, submitting;
+    private String purchaseError = "";
+    private final SlotsLinePreview linePreview = new SlotsLinePreview();
     private int dialogScroll, dialogScrollMax;
     private CompoundTag state = new CompoundTag();
     private UUID round;
@@ -44,7 +48,7 @@ final class SlotsView {
     private final int[] visibleProgress = new int[2];
     private final long[][] progressAt = new long[2][3];
     private int[] shownBoard = initialBoard();
-    int speed, autoCount = 10, autoRemaining, buy, tab, line;
+    int speed, autoCount = 10, autoRemaining, buy, tab;
     boolean stopOnBonus, continuing;
 
     void accept(CompoundTag snapshot, boolean animate, long now) {
@@ -93,7 +97,7 @@ final class SlotsView {
     boolean locked(long now) { return now < end; }
     boolean reels(long now) { return started != 0 && now - started < SlotsMotion.duration(animationSpeed); }
     boolean summary(long now) {
-        return !locked(now) && !state.getBoolean("ack") && (state.getBoolean("maxWin") || state.getInt("completed") >= BONUS);
+        return !locked(now) && SlotsPurchase.hasSummary(state);
     }
     boolean modal(long now) { return dialog != null || summary(now); }
     long delay(long now) { return Math.max(0, end - now); }
@@ -102,6 +106,9 @@ final class SlotsView {
     void leave() { stop(); dialog = null; nextEffect = frames.size(); winUntil = 0; }
     void open(Dialog next) {
         dialog = next;
+        if (next != Dialog.BUY_CONFIRM) repeatPurchase = false;
+        quoteSent = quoteReady = submitting = false;
+        purchaseError = "";
         buyPressedAt = 0;
         dialogScroll = 0;
         dialogScrollMax = 0;
@@ -116,7 +123,45 @@ final class SlotsView {
     void scrollDialog(double amount) {
         dialogScroll = Math.max(0, Math.min(dialogScrollMax, dialogScroll - (int) Math.signum(amount) * 25));
     }
-    void close() { dialog = null; buyPressedAt = 0; }
+    void close() {
+        dialog = null;
+        buyPressedAt = 0;
+        repeatPurchase = false;
+        quoteSent = quoteReady = submitting = false;
+        purchaseError = "";
+    }
+
+    boolean wantsQuote() { return dialog == Dialog.BUY_CONFIRM && !quoteSent; }
+    void quoteSent() { quoteSent = true; }
+    boolean repeatPurchase() { return repeatPurchase; }
+    long quotedWager() { return quotedWager; }
+    boolean confirmingBuy() { return dialog == Dialog.BUY_CONFIRM; }
+
+    void purchaseReply(String status) {
+        if (dialog != Dialog.BUY_CONFIRM || status.equals("ready")) return;
+        submitting = false;
+        if (status.equals("slots_bought")) close();
+        else if (status.equals("slots_quote")) {
+            quoteReady = true;
+            purchaseError = "";
+        } else if (status.equals("wait")) {
+            quoteSent = false;
+            quoteReady = false;
+        } else {
+            quoteReady = false;
+            purchaseError = status;
+        }
+    }
+
+    private void repeat() {
+        int offer = SlotsPurchase.repeatOffer(state);
+        if (offer == 0) return;
+        stop();
+        buy = offer;
+        quotedWager = state.getLong("wager");
+        repeatPurchase = true;
+        open(Dialog.BUY_CONFIRM);
+    }
 
     void tick(long now) {
         if (dialog == Dialog.BUY && buyPressedAt != 0 && now - buyPressedAt >= 130) open(Dialog.BUY_CONFIRM);
@@ -305,7 +350,7 @@ final class SlotsView {
                 if (currentLine >= 0) {
                     drawPaylines(g, lines, originX, originY, cw, rh, p.winText());
                     line(g, LINES.get(lines[currentLine]).cells(), originX, originY, cw, rh, p.winText(),
-                            Math.min(1, stage.age() / (float) LINE_REVEAL));
+                            Math.min(1, stage.age() / (float) LINE_REVEAL), 1.2 * Math.max(.80, Math.min(1.48, Math.min(cw, rh) / 46d)));
                 }
                 winEffects.particles(g, x, y, w, h, now);
                 if (step != null && !falling && step.getLong("payout") > 0) {
@@ -521,7 +566,8 @@ final class SlotsView {
     }
 
     private static void drawPaylines(GuiGraphics g, int[] lines, float x, float y, float cw, float rh, int color) {
-        int ink = GamblingMesh.alpha(color, Math.max(23, 100 / Math.max(1, lines.length / 2)));
+        int ink = GamblingMesh.alpha(color, Math.max(30, 130 / Math.max(1, lines.length / 2)));
+        double radius = .48 * Math.max(.80, Math.min(1.48, Math.min(cw, rh) / 46d));
         GamblingMesh.draw(g, mesh -> {
             for (int index : lines) {
                 int[] cells = LINES.get(index).cells();
@@ -530,7 +576,7 @@ final class SlotsView {
                     double ax = x + (a / ROWS + .5) * cw, ay = y + (a % ROWS + .5) * rh;
                     double bx = x + (b / ROWS + .5) * cw, by = y + (b % ROWS + .5) * rh;
                     double length = Math.hypot(bx - ax, by - ay);
-                    double nx = .48 * (ay - by) / length, ny = .48 * (bx - ax) / length;
+                    double nx = radius * (ay - by) / length, ny = radius * (bx - ax) / length;
                     mesh.quad(new GamblingMesh.Point(ax + nx, ay + ny), ink, new GamblingMesh.Point(bx + nx, by + ny),
                             ink, new GamblingMesh.Point(bx - nx, by - ny), ink, new GamblingMesh.Point(ax - nx, ay - ny), ink);
                 }
@@ -545,6 +591,10 @@ final class SlotsView {
     }
 
     private static void line(GuiGraphics g, int[] cells, float x, float y, float cw, float rh, int color, float reveal) {
+        line(g, cells, x, y, cw, rh, color, reveal, 1);
+    }
+
+    static void line(GuiGraphics g, int[] cells, float x, float y, float cw, float rh, int color, float reveal, double size) {
         if (reveal <= 0) return;
         // Interpolate through each paid cell. Use a horizontal tangent at changes in row direction.
         int segments = (cells.length - 1) * 12;
@@ -564,8 +614,8 @@ final class SlotsView {
             curve[i] = new LinePoint(new GamblingMesh.Point(x + (cells[k] / ROWS + .5 + run * t) * cw,
                     y + (row + .5) * rh), -dy / length, dx / length);
         }
-        boolean glow = GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW;
-        double[] radii = glow ? new double[]{1.05, 1.65, 4.1} : new double[]{1.05, 1.65};
+        boolean glow = size >= .5 && GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW;
+        double[] radii = glow ? new double[]{1.05 * size, 1.65 * size, 4.1 * size} : new double[]{1.05 * size, 1.65 * size};
         int[] inks = glow ? new int[]{color, GamblingMesh.alpha(color, 76), GamblingMesh.alpha(color, 0)}
                 : new int[]{color, GamblingMesh.alpha(color, 0)};
         GamblingMesh.draw(g, mesh -> {
@@ -671,7 +721,7 @@ final class SlotsView {
         };
     }
 
-    private static void drawSymbol(GuiGraphics g, Font font, int code, float x, float y, float size) {
+    static void drawSymbol(GuiGraphics g, Font font, int code, float x, float y, float size) {
         if (code < STACKS.length && code >= 0) {
             drawItem(g, code, x, y, size);
         } else if (code >= WILD) {
@@ -784,8 +834,9 @@ final class SlotsView {
     }
 
     void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long wager, long now) {
-        boolean summary = summary(now);
+        boolean summary = dialog == null && summary(now);
         if (!summary && dialog == null) return;
+        if (dialog == Dialog.BUY_CONFIRM) wager = quotedWager;
         var bounds = bounds(font, width, height, summary, wager);
         int x = bounds.x(), y = bounds.y(), w = bounds.w(), h = bounds.h();
         var p = palette();
@@ -819,10 +870,12 @@ final class SlotsView {
                 centered(g,font,GamblingScreen.format(shown) + " EMC",x+w/2,y+66,w-18,1.65f,p.text);
                 centered(g,font,ratio(total,state.getLong("wager")),x+w/2,y+91,w-18,1.2f,color);
                 if (completed >= BONUS) {
-                    int top = y + 106, bottom = y + h - 33;
+                    int top = y + 106, bottom = y + h - (SlotsPurchase.repeatOffer(state) > 0 ? 56 : 33);
                     if (bottom - top >= 28) drawSummaryItem(g, x + w / 2f, (top + bottom) / 2f,
                             (bottom - top) / 2f - 3, completed == SUPER, now);
                 }
+                if (SlotsPurchase.repeatOffer(state) > 0)
+                    tile(g, font, x + 12, y + h - 53, w - 24, 20, LotteryView.t("buy_again"), false);
                 tile(g,font,x+12,y+h-30,w-24,20,t("continue"),true);
                 return;
             }
@@ -848,15 +901,7 @@ final class SlotsView {
                 if (tab==0) {
                     drawSymbolTable(g, font, x, y, w, h, width, height, mx, my);
                 } else if (tab==1) {
-                    var payline=LINES.get(line);
-                    float cw2 = Math.min(21, (w - 30f) / COLS), rh = Math.min(14, (h - 100f) / ROWS);
-                    float left = x + w / 2f - cw2 * COLS / 2, top = y + 65;
-                    for (int a=0;a<COLS;a++) for (int b=0;b<ROWS;b++)
-                        GamblingShapes.rect(g,left+a*cw2+1,top+b*rh+1,cw2-2,rh-2,2,p.card);
-                    line(g,payline.cells(),left,top,cw2,rh,p.accent,1);
-                    centered(g,font,(line+1)+" / "+LINES.size()+" · "+t(payline.group()).getString(),x+w/2,y+50,w-18,1,p.text);
-                    tile(g,font,x+12,y+h-30,44,20,Component.literal("‹"),false);
-                    tile(g,font,x+w-56,y+h-30,44,20,Component.literal("›"),false);
+                    linePreview.draw(g, font, new GamblingCards.Box(x, y, w, h), mx, my);
                 } else {
                     drawPaytableGuide(g, font, bounds);
                 }
@@ -1003,13 +1048,13 @@ final class SlotsView {
     private record GuideCard(int icon, Component title, Component text, int color) {}
 
     private DialogBounds bounds(Font font, int width, int height, boolean summary, long wager) {
-        int w = Math.min(!summary && dialog == Dialog.BUY ? 402 : 296, width - 18);
-        int h = 206;
+        int w = Math.min(!summary && (dialog == Dialog.BUY || dialog == Dialog.PAYTABLE && tab == 1) ? 422 : 296, width - 18);
+        int h = summary && SlotsPurchase.repeatOffer(state) > 0 ? 230 : 206;
         if (!summary) {
             h = switch (dialog) {
                 case AUTO -> 164;
                 case BUY -> 195;
-                case PAYTABLE -> 215;
+                case PAYTABLE -> tab == 1 ? 320 : 215;
                 case RESET, BUY_CONFIRM -> {
                     boolean reset = dialog == Dialog.RESET;
                     boolean warning = reset || needsReset(wager, buy);
@@ -1034,7 +1079,7 @@ final class SlotsView {
         boolean reset = dialog == Dialog.RESET;
         boolean warning = reset || needsReset(wager, buy);
         int scrollTop = y;
-        int clipBottom = footer - 5;
+        int clipBottom = footer - (reset ? 5 : 17);
         int desired = (reset ? 37 : 61 + textHeight(font, t("buy_notice"), b.w() - 38))
                 + (warning ? 50 + textHeight(font, t("reset_warning"), b.w() - 45) : 0);
         beginScroll(g, x, y, w, clipBottom, desired);
@@ -1071,8 +1116,13 @@ final class SlotsView {
             }
         } finally { g.disableScissor(); }
         scrollThumb(g, x + w + 3, scrollTop, clipBottom);
+        if (!reset && !purchaseError.isEmpty())
+            GamblingCards.text(g, font, tCommon("status." + purchaseError), b.x() + b.w() / 2,
+                footer - 13, w - 4, .92f, p.loss());
         tile(g, font, x, footer, button, 19, t("cancel"), false);
-        tile(g, font, x + w - button, footer, button, 19, t("confirm"), true);
+        if (reset) tile(g, font, x + w - button, footer, button, 19, t("confirm"), true);
+        else GamblingCards.buttonFace(g, font, new GamblingCards.Box(x + w - button, footer, button, 19),
+            t("confirm"), p.accent, quoteReady && !submitting, 0);
     }
 
     private static void wagerCard(GuiGraphics g, Font font, int x, int y, int w, Component label, long wager) {
@@ -1193,12 +1243,18 @@ final class SlotsView {
         GamblingShapes.rect(g, x, top + (h - thumb) * dialogScroll / dialogScrollMax, 3, thumb, 1.5f, p.border);
     }
 
-    boolean click(Font font, double mx,double my,int width,int height,long wager,long now, IntConsumer send, Runnable cancel) {
-        boolean summary=summary(now);
-        if (!summary && dialog==null) return false;
+    boolean click(Font font, double mx,double my,int width,int height,long wager,long now, boolean canSend, IntConsumer send, Runnable cancel) {
+        boolean summary = dialog == null && summary(now);
+        if (!summary && dialog == null) return false;
+        if (dialog == Dialog.BUY_CONFIRM) wager = quotedWager;
         var bounds = bounds(font, width, height, summary, wager);
         int x = bounds.x(), y = bounds.y(), w = bounds.w(), h = bounds.h();
-        if(summary){if(hit(mx,my,x+12,y+h-30,w-24,20))send.accept(-1); return true;}
+        if (summary) {
+            if (canSend && hit(mx, my, x + 12, y + h - 30, w - 24, 20)) send.accept(-1);
+            else if (canSend && hit(mx, my, x + 12, y + h - 53, w - 24, 20)) repeat();
+            return true;
+        }
+        if (submitting) return true;
         if(hit(mx,my,x+w-23,y+5,18,16)){cancel.run();return true;}
         if(dialog==Dialog.AUTO){
             int cw=(w-24)/4;
@@ -1211,6 +1267,7 @@ final class SlotsView {
                 for (int i = 0; i < BUYS.size(); i++) {
                     if (!buyCard(bounds, i).contains(mx, my)) continue;
                     buy = i + 1;
+                    quotedWager = wager;
                     buyPressedAt = now;
                     break;
                 }
@@ -1218,10 +1275,14 @@ final class SlotsView {
         } else if(dialog==Dialog.RESET || dialog==Dialog.BUY_CONFIRM){
             int button = (w - 28) / 2;
             if (hit(mx, my, x + 12, y + h - 27, button, 19)) cancel.run();
-            else if (hit(mx, my, x + w - 12 - button, y + h - 27, button, 19)) {
-                int choice = dialog == Dialog.RESET ? 4 : buy | 4;
-                close();
-                send.accept(choice);
+            else if (canSend && hit(mx, my, x + w - 12 - button, y + h - 27, button, 19)) {
+                if (dialog == Dialog.RESET) {
+                    close();
+                    send.accept(4);
+                } else if (quoteReady) {
+                    submitting = true;
+                    send.accept(buy | 4);
+                }
             }
         } else {
             int cw=(w-20)/4;
@@ -1230,8 +1291,7 @@ final class SlotsView {
                 dialogScroll = 0;
                 dialogScrollMax = 0;
             }
-            if(tab==1 && hit(mx,my,x+12,y+h-30,44,20))line=Math.floorMod(line-1,LINES.size());
-            if(tab==1 && hit(mx,my,x+w-56,y+h-30,44,20))line=(line+1)%LINES.size();
+            if (tab == 1) linePreview.click(new GamblingCards.Box(x, y, w, h), mx, my);
         }
         return true;
     }
