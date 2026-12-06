@@ -48,6 +48,7 @@ tasks.named('processResources', ProcessResources).configure {
 
 tasks.named('jar', Jar).configure {
     archiveFileName = "ProjectGambling-${project.version}-${minecraft_version}.jar"
+    manifest.attributes('Implementation-Version': project.version.toString())
     from('LICENSE', 'THIRD-PARTY.md')
 }
 
@@ -84,3 +85,18 @@ tasks.register('checkLocales') {
 }
 
 tasks.named('check').configure { dependsOn 'checkLocales' }
+
+
+tasks.register('slotsStateTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.gambling.SlotsStateTest'
+}
+
+tasks.register('lotteryTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.sss.gambling.LotteryTest'
+}
+
+tasks.named('check').configure { dependsOn 'slotsStateTest', 'lotteryTest' }

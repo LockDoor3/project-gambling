@@ -17,13 +17,13 @@
   <img src="https://img.shields.io/badge/Minecraft-1.21.1-4D7C36?style=flat-square" alt="Minecraft 1.21.1">
   <img src="https://img.shields.io/badge/NeoForge-21.1.209%2B-E09542?style=flat-square" alt="NeoForge 21.1.209 or later in the 21.1 series">
   <img src="https://img.shields.io/badge/Java-21-C55530?style=flat-square" alt="Java 21">
-  <img src="https://img.shields.io/badge/Release-1.0.3-8652C7?style=flat-square" alt="Release 1.0.3">
+  <img src="https://img.shields.io/badge/Release-1.0.4-8652C7?style=flat-square" alt="Release 1.0.4">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-238357?style=flat-square" alt="MIT License"></a>
 </p>
 
 ## Quick start
 
-This branch builds **Project Gambling 1.0.3** for **Minecraft 1.21.1** and **NeoForge**. Minecraft 1.20.1 has a [separate branch](https://github.com/LockDoor3/ProjectE-Gambling/tree/main).
+This branch builds **Project Gambling 1.0.4** for **Minecraft 1.21.1** and **NeoForge**. Minecraft 1.20.1 has a [separate branch](https://github.com/LockDoor3/ProjectE-Gambling/tree/main).
 
 1. Download [Project Gambling on CurseForge][curseforge] and [ProjectE PE1.1.0][projecte-neo].
 2. Put both JARs in the `mods/` folder of a **Minecraft 1.21.1** profile with **NeoForge** and **Java 21**.
@@ -33,7 +33,7 @@ See the [installation guide](docs/INSTALL.md) for singleplayer, dedicated server
 
 > All wagers and payouts use in-game EMC only.
 
-## Five ways to play
+## Seven ways to play
 
 | Game | How it works |
 | --- | --- |
@@ -42,12 +42,14 @@ See the [installation guide](docs/INSTALL.md) for singleplayer, dedicated server
 | **Upgrader** | Set a target payout and see your chance of success before betting. Use a probability or multiplier preset to fill the target. |
 | **Mines** | Set 1–24 mines on a 5×5 board. Open safe tiles to raise the multiplier, then cash out. Auto-open can pick one tile at a time. |
 | **Cases** | Choose one of three difficulties and open a case for an EMC payout. See the [eight drops and their probabilities](docs/CASES.md). |
+| **Slots** | Six reels, 51 paylines, cascades, Sticky Wilds, and Bonus and Super Bonus rounds. Bonus Buy offers confirmed purchases and lets you repeat a paid bonus from its result screen. See the [Slots guide](docs/SLOTS.md). |
+| **Lottery** | Scratch Lucky Scratch for matching items, or reveal five cells in Treasure Map and apply the Heart of the Sea and TNT effects. Unfinished tickets can be resumed. See the [Lottery guide](docs/LOTTERY.md). |
 
 ## History, settings, and languages
 
-- **History and statistics** — review up to 100 rounds per game and up to 500 across all five games. Lifetime statistics include total wagered, total paid out, net result, and win rate.
-- **EMC shortcuts** — enter a wager as `1k`, `1kk` or `1m`, `1b`, or `1t`. Decimal shortcuts such as `1.5k` work when they resolve to whole EMC.
-- **Interface settings** — choose one of five themes and a graphics preset. Adjust spin durations and sound volume. Cases spin sounds can be turned off separately. Choose the interface language in Minecraft.
+- **History and statistics** — review up to 100 rounds per game and up to 700 across all seven games. Lifetime statistics include total wagered, total paid out, net result, and win rate. Completed Lottery tickets can be opened from history.
+- **EMC shortcuts** — combine K, M, B and T in any order. For example, `1kk` = `1m`, and `1km` = `1b`. Cyrillic suffixes and decimal input are supported.
+- **Interface settings** — choose one of five themes, a graphics preset, and a standard or fullscreen layout. Adjust spin durations and sound volume. Cases spin sounds can be turned off separately. Choose the interface language in Minecraft.
 
 The interface is available in English, Russian, German, French, Spanish, Brazilian Portuguese, Simplified and Traditional Chinese, Japanese, Korean, Polish, Ukrainian, Italian, Turkish, and Czech.
 

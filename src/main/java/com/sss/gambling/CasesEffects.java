@@ -27,7 +27,7 @@ final class CasesEffects {
     };
 
     private static final float FRAME_FALL_SPEED = .038f;
-    private static final int NETHERITE_EFFECT_MS = 2500;
+    private static final int NETHERITE_EMISSION_MS = 1200;
     private record FrameParticles(int count, float width, float size, int opacity, float glow) {}
     private static final FrameParticles[] FRAME_PARTICLES = {
             new FrameParticles(5, .33f, .9f, 158, .7f),
@@ -162,29 +162,15 @@ final class CasesEffects {
         int base = mix(theme.inset(), theme.panel, .55f);
         int surface = mix(base, item >= DIVINE ? CREAM_SHADE : accent, theme.flat() ? .16f : .20f);
         int rim = theme.flat() ? CasesView.border(item) : mix(accent, item >= DIVINE ? CREAM_INNER : theme.text, .24f);
-        double pulse = .9 + .1 * Math.sin(seconds * 2.3);
         var quality = GamblingConfig.CASES_QUALITY.get();
-        float energy = qualityGlow();
+        float edgeLight = (theme.flat() ? 30 : 43) * qualityGlow() * visibility;
+        int intensity = Math.round(Math.min(155 * visibility, edgeLight * effect.strength));
+        float reach = effect.reach * (theme.flat() ? .85f : 1);
         GamblingMesh.draw(g, mesh -> {
             mesh.arc(0, cy, 0, radius, 0, 1, .6, turn -> alpha(surface, Math.round(245 * visibility)));
-            mesh.arc(0, cy, radius * .92, radius, 0, 1, radius * .28,
-                    turn -> alpha(glow, (int) (energy * visibility * pulse * (theme.flat() ? 48 : 65))));
-            if (item == SUPREME) {
-                mesh.arc(0, cy, radius, radius + .6, 0, 1, radius * .37,
-                        turn -> alpha(glow, (int) (energy * visibility * pulse * 105)));
-            }
+            medalHalo(mesh, cy, radius, reach, glow, intensity, quality);
             mesh.arc(0, cy, radius - 1.15, radius - .35, 0, 1, .5,
-                    turn -> alpha(rim, (int) (visibility * (170 + 53 * Math.cos(turn * Math.PI * 2)))));
-            if (item >= 5 && quality != CasesQuality.LOW) {
-                double orbit = radius + (item >= DIVINE ? 4.5 : 3.2);
-                int ink = theme.flat() ? CasesView.border(item) : glow;
-                orbitArc(mesh, cy, orbit, seconds * .065, .18, ink, visibility * energy);
-                orbitArc(mesh, cy, orbit + 1.4, .55 - seconds * .047, .13, ink, visibility * energy);
-                if (item == SUPREME) {
-                    orbitArc(mesh, cy, orbit, .46 + seconds * .065, .22, ink, visibility * energy);
-                    orbitArc(mesh, cy, orbit + 2.5, .82 - seconds * .047, .17, CREAM_INNER, visibility * energy * .72f);
-                }
-            }
+                    turn -> alpha(rim, Math.round(204 * visibility)));
             int particles = quality == CasesQuality.LOW ? 0
                     : quality == CasesQuality.NORMAL ? (effect.particles + 1) / 2 : effect.particles;
             for (int i = 0; i < particles; i++) {
@@ -194,45 +180,52 @@ final class CasesEffects {
         });
     }
 
-    private static void orbitArc(GamblingMesh mesh, float cy, double radius, double start, double span,
-                                 int ink, float visibility) {
-        mesh.arc(0, cy, radius - .33, radius + .33, start, span, 1.15,
-                turn -> alpha(ink, (int) (180 * visibility * Math.sin(Math.PI * turn))));
+    private static void medalHalo(GamblingMesh mesh, float cy, float radius, float reach,
+                                  int color, int intensity, CasesQuality quality) {
+        int sides = quality == CasesQuality.LOW ? 48 : 96;
+        int bands = 4;
+        int bright = alpha(color, intensity);
+        int clear = alpha(color, 0);
+        for (int i = 0; i < sides; i++) {
+            double from = i / (double) sides, to = (i + 1) / (double) sides;
+            mesh.radialQuad(0, cy, radius - reach * .75f, radius, from, to, clear, clear, bright, bright);
+            int inner = bright;
+            for (int band = 0; band < bands; band++) {
+                float a = band / (float) bands, b = (band + 1) / (float) bands;
+                int outer = alpha(color, Math.round(intensity * (1 - smooth(b))));
+                mesh.radialQuad(0, cy, radius + reach * a, radius + reach * b,
+                        from, to, inner, inner, outer, outer);
+                inner = outer;
+            }
+        }
     }
 
-    static void frameParticles(GuiGraphics g, float x, int y, int width, float resultY, float resultScale,
+    static void frameParticles(GuiGraphics g, float x, int y, float dividerWidth, float resultY, float resultScale,
                                float divider, float textWidth, int item, long age, long emitUntil, float fade) {
         var quality = GamblingConfig.CASES_QUALITY.get();
-        if (quality == CasesQuality.LOW || item == 5 && age >= NETHERITE_EFFECT_MS) return;
+        if (quality == CasesQuality.LOW) return;
         var effect = FRAME_PARTICLES[item - 4];
         int count = quality == CasesQuality.NORMAL ? (effect.count + 1) / 2 : effect.count;
         int color = palette().flat() ? mix(glowColor(item), CasesView.rarityText(item), .4f) : glowColor(item);
-        float reach = width * effect.width / 2;
-        float bottom = divider - effect.glow - effect.size - 1;
+        float margin = effect.glow + effect.size * 1.1f + 1;
+        float reach = (dividerWidth / 2 - margin) * effect.width;
+        float bottom = divider - margin;
+        float travelTime = (bottom - y) / FRAME_FALL_SPEED;
+        int emissionSpan = item == 4 ? 251 : NETHERITE_EMISSION_MS;
+        if (travelTime <= 0 || reach <= 0 || item < DIVINE && age >= travelTime + emissionSpan) return;
         float tint = qualityGlow() * fade;
-        if (item == 4 && age >= (bottom - y) / FRAME_FALL_SPEED + 260) return;
         GamblingMesh.draw(g, mesh -> {
             for (int i = 0; i < count; i++) {
-                // The slot determines its spawn and path. Even a persistent Star uses a fixed number of slots.
-                float travelTime = (bottom - y) / FRAME_FALL_SPEED;
-                int lifetime = switch (item) {
-                    case 4 -> (int) Math.ceil(travelTime);
-                    case 5 -> 1050 + (i % 3) * 130;
-                    default -> 1500 + (i % 4) * 160;
-                };
-                int stagger = switch (item) {
-                    case 4 -> i * 251 / Math.max(1, count - 1);
-                    case 5 -> i * (NETHERITE_EFFECT_MS - lifetime) / Math.max(1, count - 1);
-                    default -> i * 118;
-                };
+                // All tiers travel to the divider. Stars keep reusing their particle slots.
+                int stagger = item < DIVINE ? i * emissionSpan / Math.max(1, count - 1) : i * 118;
                 long birth = stagger;
                 if (item >= DIVINE && emitUntil >= stagger) {
-                    int period = lifetime + 120 + i % 3 * 45;
+                    int period = (int) Math.ceil(travelTime) + 120 + i % 3 * 45;
                     birth += (emitUntil - stagger) / period * period;
                 }
                 long alive = age - birth;
-                if (birth > emitUntil || alive <= 0 || alive >= lifetime || alive >= travelTime) continue;
-                float phase = alive / (float) lifetime;
+                if (birth > emitUntil || alive <= 0 || alive >= travelTime) continue;
+                float phase = alive / travelTime;
                 double side = i % 2 == 0 ? 1 : -1;
                 float ordinal = (i / 2 + .45f) / ((count + 1) / 2);
                 float minReach = Math.min(reach * (item == 4 ? .72f : .45f), Math.max(10, 31 * resultScale + 3));
@@ -247,8 +240,7 @@ final class CasesEffects {
                 float avoidContent = bounded(((float) Math.abs(dx) - clearance) / 5, 0, 1);
                 float remaining = bounded((bottom - cy) / 10, 0, 1);
                 float appear = smooth(Math.min(1, alive / 250f));
-                float disperse = smooth(Math.min(1, (1 - phase) * 2.1f));
-                int opacity = (int) (tint * effect.opacity * appear * disperse * remaining * avoidContent);
+                int opacity = (int) (tint * effect.opacity * appear * smooth(remaining) * avoidContent);
                 if (opacity <= 0) continue;
                 double size = effect.size * (.56 + .18 * (i % 4));
                 int ink = item == SUPREME && i % 4 == 0 ? 0xFFFFFFFF : color;

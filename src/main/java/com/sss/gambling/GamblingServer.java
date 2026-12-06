@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import moze_intel.projecte.api.capabilities.IKnowledgeProvider;
 import moze_intel.projecte.api.capabilities.PECapabilities;
 import moze_intel.projecte.gameObjs.container.TransmutationContainer;
@@ -42,6 +44,7 @@ public final class GamblingServer {
         boolean awaitingBetReady, rateLimited;
         Crash running;
         MineRound mineRound;
+        SlotsPurchase slotsPurchase;
         MineBoard mineBoard = MineBoard.EMPTY;
 
         boolean active() { return running != null || mineRound != null; }
@@ -54,7 +57,7 @@ public final class GamblingServer {
 
     static void handle(ServerPlayer player, Request request) {
         if (player == null || !validMenu(player, request.menu())) return;
-        if (request.action() < STATUS || request.action() > MINE_CASH_OUT) return;
+        if (request.action() < STATUS || request.action() > SLOTS_QUOTE) return;
         var emc = provider(player);
         if (emc == null) return;
 
@@ -67,6 +70,7 @@ public final class GamblingServer {
             session.menu = request.menu();
             session.token = UUID.randomUUID();
             session.rateLimited = false;
+            session.slotsPurchase = null;
         }
 
         if (request.action() == STATUS) {
@@ -97,7 +101,37 @@ public final class GamblingServer {
     }
 
     private static String play(ServerPlayer player, IKnowledgeProvider emc, Session s, Request r, long now) {
-        if (r.action() == MINE_REVEAL || r.action() == MINE_CASH_OUT) {
+        CompoundTag playerData = data(player);
+        CompoundTag slots = playerData.getCompound(SlotsState.STATE);
+        if (r.action() == LOTTERY || r.action() == LOTTERY_SCRATCH || r.action() == LOTTERY_AUTO || r.action() == LOTTERY_REBUY) {
+            if (slots.getBoolean("active") || s.active()) return "wait";
+            return playLottery(player, emc, s, r, now, playerData);
+        }
+        if (r.action() == SLOTS_QUOTE) {
+            s.slotsPurchase = null;
+            if (!s.betsOpen(now) || slots.getBoolean("active")) return "wait";
+            if (!GamblingConfig.limits().allows(SLOTS)) return "disabled";
+            if (LotteryState.active(playerData.getCompound(LotteryState.KEY)).hasUUID("id")) return "lottery_active";
+            if (r.target() < 0 || r.target() > 1) return "choice";
+            var quote = SlotsPurchase.quote(slots, now, r.wager(), r.choice(), r.target() == 1);
+            if (quote == null) return "stale";
+            Limits limits = GamblingConfig.limits();
+            if (quote.wager() < Math.max(SlotsRules.MIN_BUY, limits.min())
+                    || quote.wager() > Math.min(limits.max(), SlotsRules.MAX_WAGER)) return "wager";
+            s.slotsPurchase = quote;
+            return "slots_quote";
+        }
+        if (r.action() == SLOTS_ACK) {
+            s.slotsPurchase = null;
+            if (slots.getBoolean("active") || !slots.hasUUID("id")) return "stale";
+            slots.putBoolean("ack", true);
+            return "slots_ack";
+        }
+        if (r.action() == SLOTS || r.action() == SLOTS_NEXT) {
+            return playSlots(player, emc, s, r, now, playerData, slots);
+        }
+        if (slots.getBoolean("active")) return "slots_resume";
+        if (r.action() == MINE_REVEAL || r.action() == MINE_RANDOM || r.action() == MINE_CASH_OUT) {
             return playMineTurn(player, emc, s, r);
         }
         if (r.action() == CASH_OUT) {
@@ -149,7 +183,7 @@ public final class GamblingServer {
                 int count = r.choice();
                 if (count < 1 || count >= GamblingRules.MINE_CELLS) return "choice";
                 s.mineRound = new MineRound(round, wager, count, GamblingRules.minesMask(RANDOM, count), limits.rtp());
-                s.mineBoard = new MineBoard(count, 0, -1, 0, wager, 0, true);
+                s.mineBoard = new MineBoard(count, 0, -1, 0, wager, 0, true, round);
                 debit(player, emc, round, wager);
                 return "running";
             }
@@ -173,9 +207,78 @@ public final class GamblingServer {
         return "result";
     }
 
+    private static LotteryState.Account lotteryAccount(ServerPlayer player, IKnowledgeProvider emc) {
+        return new LotteryState.Account() {
+            @Override
+            public BigInteger balance() { return emc.getEmc(); }
+
+            @Override
+            public void setBalance(BigInteger balance) { emc.setEmc(balance); }
+
+            @Override
+            public void record(CompoundTag ticket) {
+                UUID id = ticket.getUUID("id");
+                for (Tag item : data(player).getList("history", Tag.TAG_COMPOUND)) {
+                    CompoundTag result = (CompoundTag) item;
+                    if (result.hasUUID("id") && id.equals(result.getUUID("id"))) return;
+                }
+                recordResult(player, id, new Result(id, LOTTERY, ticket.getLong("price"), ticket.getLong("payout"),
+                    ticket.getInt("type"), Result.UNKNOWN_MINES_PAYOUT, ticket.getLong("completedAt")));
+            }
+        };
+    }
+
+    private static String playLottery(ServerPlayer player, IKnowledgeProvider emc, Session session, Request request,
+                                       long now, CompoundTag playerData) {
+        CompoundTag lottery = LotteryState.data(playerData);
+        LotteryState.Account account = lotteryAccount(player, emc);
+        UUID owner = player.getUUID();
+        if (!LotteryState.recover(lottery, owner, account)) return "lottery_recovery";
+        CompoundTag ticket = LotteryState.active(lottery);
+        if (request.action() == LOTTERY || request.action() == LOTTERY_REBUY) {
+            if (!GamblingConfig.LOTTERY.get()) return "disabled";
+            if (ticket.hasUUID("id")) return "lottery_active";
+            if (!session.betsOpen(now) || playerData.getCompound("pending").hasUUID("id")) return "wait";
+            LotteryRules.Type type;
+            long price;
+            if (request.action() == LOTTERY_REBUY) {
+                var previous = LotteryState.repeatSource(lottery, owner, request.mineRound());
+                if (previous == null) return "stale";
+                type = LotteryState.type(previous);
+                price = previous.getLong("price");
+            } else {
+                type = LotteryRules.Type.fromId(request.choice());
+                price = request.wager();
+            }
+            if (type == null) return "choice";
+            Limits limits = GamblingConfig.limits();
+            if (price < Math.max(LotteryRules.MIN_PRICE, limits.min()) || price > limits.max()
+                    || !LotteryRules.canRepresentPayout(type, price)) return "wager";
+            BigInteger balance = account.balance();
+            if (balance.compareTo(BigInteger.valueOf(price)) < 0) return "funds";
+            if (balance.add(BigInteger.valueOf(price * (type.maximum - 1L))).compareTo(MAX_SYNC_EMC) > 0) return "payout";
+            ticket = LotteryState.newTicket(owner, UUID.randomUUID(), type, price, RANDOM);
+            LotteryState.prepare(lottery, ticket, balance, false);
+            if (!LotteryState.recover(lottery, owner, account)) return "lottery_recovery";
+            emc.syncEmc(player);
+            return "lottery_bought";
+        }
+        if (!LotteryState.belongs(ticket, owner, request.mineRound())) return "stale";
+        int cell = request.action() == LOTTERY_AUTO ? LotteryState.autoCell(ticket, RANDOM) : request.choice();
+        LotteryScratch mask = request.action() == LOTTERY_AUTO
+            ? LotteryScratch.full(LotteryState.type(ticket) == LotteryRules.Type.LUCKY) : request.scratch();
+        if (!LotteryState.scratch(ticket, cell, mask)) return "lottery_pick";
+        if (!LotteryState.finish(ticket, System.currentTimeMillis())) return "lottery_scratch";
+        LotteryState.prepare(lottery, ticket, account.balance(), true);
+        if (!LotteryState.recover(lottery, owner, account)) return "lottery_recovery";
+        emc.syncEmc(player);
+        session.nextGame = now + GamblingConfig.COOLDOWN.get();
+        return "lottery_result";
+    }
+
     private static String playMineTurn(ServerPlayer p, IKnowledgeProvider emc, Session s, Request request) {
         MineRound round = s.mineRound;
-        if (round == null) return "stale";
+        if (round == null || !s.mineBoard.active()) return "stale";
         MineBoard board = s.mineBoard;
         if (request.action() == MINE_CASH_OUT) {
             if (board.revealed() == 0) return "mine_pick";
@@ -183,6 +286,13 @@ public final class GamblingServer {
             return "result";
         }
         int cell = request.choice();
+        if (request.action() == MINE_RANDOM) {
+            var pending = data(p).getCompound("pending");
+            UUID paidRound = pending.hasUUID("id") ? pending.getUUID("id") : null;
+            if (!MineTileChoice.matchesRound(request.mineRound(), round.id(), paidRound, board)) return "stale";
+            cell = MineTileChoice.choose(board.revealed(), RANDOM);
+            if (cell < 0) return "mine_pick";
+        }
         if (cell < 0 || cell >= GamblingRules.MINE_CELLS) return "choice";
         int bit = 1 << cell;
         if ((board.revealed() & bit) != 0) return "mine_pick";
@@ -193,7 +303,7 @@ public final class GamblingServer {
         int revealed = board.revealed() | bit;
         int picks = Integer.bitCount(revealed);
         long payout = GamblingRules.minesPayout(round.wager(), round.count(), picks, round.rtp());
-        s.mineBoard = new MineBoard(round.count(), revealed, -1, 0, round.wager(), payout, true);
+        s.mineBoard = new MineBoard(round.count(), revealed, -1, 0, round.wager(), payout, true, round.id());
         if (picks == GamblingRules.MINE_CELLS - round.count()) {
             settleMines(p, emc, s, payout, -1);
             return "result";
@@ -245,9 +355,79 @@ public final class GamblingServer {
         s.mineRound = null;
         int revealed = s.mineBoard.revealed();
         long reachedPayout = revealed == 0 ? round.wager() : s.mineBoard.payout();
-        s.mineBoard = new MineBoard(round.count(), revealed, exploded, exploded >= 0 ? round.mask() : 0, round.wager(), payout, false);
+        s.mineBoard = new MineBoard(round.count(), revealed, exploded, exploded >= 0 ? round.mask() : 0, round.wager(), payout, false, EMPTY);
         settlePending(p, emc, s, round.id(), new Result(round.id(), MINES, round.wager(), payout,
                 Integer.bitCount(revealed), reachedPayout));
+    }
+
+    private static String playSlots(ServerPlayer p, IKnowledgeProvider emc, Session session, Request request,
+                                    long now, CompoundTag data, CompoundTag previous) {
+        if (!session.betsOpen(now) || data.getCompound("pending").hasUUID("id")) return "wait";
+        boolean starting = request.action() == SLOTS;
+        if (starting && !GamblingConfig.limits().allows(SLOTS)) return "disabled";
+        if (starting && LotteryState.active(data.getCompound(LotteryState.KEY)).hasUUID("id")) return "lottery_active";
+        boolean active = previous.getBoolean("active");
+        if (!SlotsState.canAdvance(previous, starting)) return active ? "slots_resume" : "stale";
+        SlotsRules.Round round;
+        UUID id;
+        if (starting) {
+            long wager = request.wager();
+            int choice = request.choice(), buy = choice & 3;
+            if ((choice & ~7) != 0 || buy > SlotsRules.BUYS.size()) return "choice";
+            SlotsPurchase quote = session.slotsPurchase;
+            if (buy != 0 && ((choice & 4) == 0 || quote == null || !quote.confirms(previous, now, wager, buy)))
+                return "slots_quote_needed";
+            if (SlotsPurchase.hasSummary(previous) && (buy == 0 || !quote.repeat())) return "slots_continue";
+            Limits limits = GamblingConfig.limits();
+            if (wager < Math.max(SlotsRules.MIN_WAGER, limits.min())
+                    || wager > Math.min(limits.max(), SlotsRules.MAX_WAGER)) return "wager";
+            if (buy != 0 && wager < SlotsRules.MIN_BUY) return "slots_buy_min";
+            session.slotsPurchase = null;
+            long cost = SlotsRules.cost(wager, buy);
+            BigInteger balance = emc.getEmc();
+            if (balance.compareTo(BigInteger.valueOf(cost)) < 0) return "funds";
+            if (balance.add(BigInteger.valueOf(wager * SlotsRules.MAX_WIN - cost)).compareTo(MAX_SYNC_EMC) > 0)
+                return "payout";
+            int[] progress = SlotsRules.progress(SlotsState.board(previous));
+            boolean reset = buy > 0 || previous.getLong("wager") != wager;
+            if (reset && (choice & 4) == 0 && (SlotsRules.count(progress, SlotsRules.SCATTER) > 0
+                    || SlotsRules.count(progress, SlotsRules.SUPER_SCATTER) > 0)) return "slots_reset_needed";
+            round = new SlotsRules.Round(wager, cost, reset ? SlotsRules.initialBoard() : progress, buy);
+            id = UUID.randomUUID();
+        } else {
+            id = previous.getUUID("id");
+            round = SlotsState.load(previous);
+            if (emc.getEmc().add(BigInteger.valueOf(round.wager * SlotsRules.MAX_WIN)).compareTo(MAX_SYNC_EMC) > 0)
+                return "payout";
+        }
+        // A purchase creates the paid session before any reels or prize draws.
+        boolean purchased = starting && round.buy > 0;
+        var spin = purchased ? new SlotsRules.Spin(List.of(), SlotsRules.BASE, round.mode, 0)
+                : SlotsRules.spin(round, RANDOM, true);
+        var snapshot = SlotsState.save(id, round, spin);
+        boolean secondPlayed = spin.previousMode() == SlotsRules.SECOND
+                || !starting && (previous.getBoolean("secondPlayed") || previous.getInt("previousMode") == SlotsRules.SECOND);
+        snapshot.putBoolean("secondPlayed", secondPlayed);
+        if (!commitSlotsSpin(data, snapshot, round, starting, emc::getEmc, emc::setEmc)) return "stale";
+        if (!round.active()) {
+            long completedAt = System.currentTimeMillis();
+            SlotsState.tally(data, round);
+            SlotsRankings.record(data, id, round, completedAt, secondPlayed);
+            recordResult(p, id, new Result(id, SLOTS, round.spent, round.payout,
+                    (int) round.multiplierHundredths(), Result.UNKNOWN_MINES_PAYOUT, completedAt));
+        }
+        if (starting || !round.active()) emc.syncEmc(p);
+        session.nextGame = now + GamblingConfig.COOLDOWN.get();
+        return purchased ? "slots_bought" : "slots_rolled";
+    }
+
+    static boolean commitSlotsSpin(CompoundTag data, CompoundTag snapshot, SlotsRules.Round round,
+                                   boolean starting, Supplier<BigInteger> balance, Consumer<BigInteger> setEmc) {
+        if (!SlotsState.record(data, snapshot)) return false;
+        long debit = starting ? round.spent : 0;
+        long credit = round.active() ? 0 : round.payout;
+        if (credit != debit) setEmc.accept(balance.get().add(BigInteger.valueOf(credit - debit)));
+        return true;
     }
 
     private static void debit(ServerPlayer p, IKnowledgeProvider emc, UUID id, long wager) {
@@ -268,6 +448,12 @@ public final class GamblingServer {
 
     // Balance and journal are serialized together in player data on the server thread.
     private static void finish(ServerPlayer p, IKnowledgeProvider emc, UUID id, Result result, long delta) {
+        recordResult(p, id, result);
+        emc.setEmc(emc.getEmc().add(BigInteger.valueOf(delta)));
+        emc.syncEmc(p);
+    }
+
+    private static void recordResult(ServerPlayer p, UUID id, Result result) {
         CompoundTag data = data(p);
         CompoundTag entry = new CompoundTag();
         entry.putUUID("id", id);
@@ -299,8 +485,6 @@ public final class GamblingServer {
         data.putLong("played", data.getLong("played") + 1);
         if (result.payout() > result.wager()) data.putLong("wins", data.getLong("wins") + 1);
         data.putString("net", amount(data, "net").add(BigInteger.valueOf(result.payout() - result.wager())).toString());
-        emc.setEmc(emc.getEmc().add(BigInteger.valueOf(delta)));
-        emc.syncEmc(p);
         LOG.info("Gambling settle player={} round={} game={} wager={} payout={}", p.getUUID(), id,
                 result.game(), result.wager(), result.payout());
     }
@@ -328,7 +512,7 @@ public final class GamblingServer {
                 round == null ? 0 : round.cap(), round == null ? 0 : round.wager(),
                 status, data.getLong("played"), data.getLong("wins"), amount(data, "net").toString(),
                 amount(data, "turnover").toString(), amount(data, "paid").toString(), data.getBoolean("partialTotals"), results, s.mineBoard,
-                totalsSnapshot(data, byGame), CasesStatistics.snapshot(CasesStatistics.load(byGame, history)), betReady));
+                totalsSnapshot(data, byGame), CasesStatistics.snapshot(CasesStatistics.load(byGame, history)), betReady, SlotsState.snapshot(data), LotteryState.snapshot(LotteryState.data(data))));
     }
 
     private static CompoundTag initGameTotals(CompoundTag data, ListTag history) {
@@ -344,7 +528,7 @@ public final class GamblingServer {
     }
 
     private static void addGameTotal(CompoundTag totals, int game, long wager, long payout) {
-        if (game < CRASH || game > CASES) return;
+        if (game < CRASH || game > LOTTERY) return;
         String key = Integer.toString(game);
         CompoundTag stats = totals.getCompound(key);
         stats.putLong("rounds", stats.getLong("rounds") + 1);
@@ -356,10 +540,10 @@ public final class GamblingServer {
     }
 
     private static List<Totals> totalsSnapshot(CompoundTag data, CompoundTag totals) {
-        List<Totals> entries = new ArrayList<>(CASES + 1);
+        List<Totals> entries = new ArrayList<>(LOTTERY + 1);
         long losses = 0;
         boolean partial = totals.getBoolean("partial");
-        for (int game = CRASH; game <= CASES; game++) {
+        for (int game = CRASH; game <= LOTTERY; game++) {
             CompoundTag stats = totals.getCompound(Integer.toString(game));
             BigInteger turnover = amount(stats, "turnover"), paid = amount(stats, "paid");
             losses += stats.getLong("losses");
@@ -474,7 +658,15 @@ public final class GamblingServer {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         var emc = provider(p);
         CompoundTag data = data(p), pending = data.getCompound("pending");
-        if (emc == null || !pending.hasUUID("id")) return;
+        if (emc == null) return;
+        if (data.contains(LotteryState.KEY)) {
+            CompoundTag lottery = LotteryState.data(data);
+            if (lottery.contains("operation")) {
+                if (LotteryState.recover(lottery, p.getUUID(), lotteryAccount(p, emc))) emc.syncEmc(p);
+                else LOG.warn("Lottery recovery requires inspection for player {}", p.getUUID());
+            }
+        }
+        if (!pending.hasUUID("id")) return;
         UUID round = pending.getUUID("id");
         long refund = consumePending(data, round, pending.getLong("wager"));
         if (refund == 0) return;

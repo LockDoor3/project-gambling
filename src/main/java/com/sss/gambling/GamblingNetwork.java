@@ -3,37 +3,69 @@ package com.sss.gambling;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 final class GamblingNetwork {
-    static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5;
-    static final int CASH_OUT = 6, MINE_REVEAL = 7, MINE_CASH_OUT = 8;
+    static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5, SLOTS = 6, LOTTERY = 7;
+    static final int CASH_OUT = 15, MINE_REVEAL = 8, MINE_CASH_OUT = 9, SLOTS_NEXT = 10, SLOTS_ACK = 11, MINE_RANDOM = 12;
+    static final int LOTTERY_SCRATCH = 13, LOTTERY_AUTO = 14, LOTTERY_REBUY = 16, SLOTS_QUOTE = 17;
     static final int HISTORY_PER_GAME = 100;
-    static final int HISTORY_LIMIT = CASES * HISTORY_PER_GAME;
+    static final int HISTORY_LIMIT = LOTTERY * HISTORY_PER_GAME;
     static final int EMC_DECIMAL_LENGTH = 32767;
-    static final UUID EMPTY = new UUID(0, 0);
-    private static final String NETWORK_VERSION = "16";
+    private static final class PacketDefaults {
+        private static final UUID NO_ROUND = new UUID(0, 0);
+    }
 
-    record Request(int action, int menu, UUID token, long wager, long target, int choice) implements CustomPacketPayload {
+    static final UUID EMPTY = PacketDefaults.NO_ROUND;
+    private static final String NETWORK_VERSION = "21";
+
+    record Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound, LotteryScratch scratch) implements CustomPacketPayload {
         static final Type<Request> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ProjectEGambling.ID, "request"));
         static final StreamCodec<FriendlyByteBuf, Request> CODEC = StreamCodec.ofMember(Request::write, Request::read);
 
         @Override public Type<Request> type() { return TYPE; }
+
+        Request(int action, int menu, UUID token, long wager, long target, int choice, UUID mineRound) {
+            this(action, menu, token, wager, target, choice, mineRound, null);
+        }
+
+        Request(int action, int menu, UUID token, long wager, long target, int choice) {
+            this(action, menu, token, wager, target, choice, PacketDefaults.NO_ROUND);
+        }
         void write(FriendlyByteBuf b) {
             b.writeByte(action).writeInt(menu);
             b.writeUUID(token);
             b.writeLong(wager).writeLong(target).writeByte(choice);
+            if (hasRound(action)) b.writeUUID(mineRound);
+            if (action == LOTTERY_SCRATCH) {
+                for (int row = 0; row < LotteryScratch.SIZE; row++) b.writeLong(scratch.row(row));
+            }
         }
 
         static Request read(FriendlyByteBuf b) {
-            return new Request(b.readUnsignedByte(), b.readInt(), b.readUUID(), b.readLong(),
-                    b.readLong(), b.readUnsignedByte());
+            int action = b.readUnsignedByte(), menu = b.readInt();
+            UUID token = b.readUUID();
+            long wager = b.readLong(), target = b.readLong();
+            int choice = b.readUnsignedByte();
+            UUID round = hasRound(action) ? b.readUUID() : PacketDefaults.NO_ROUND;
+            LotteryScratch scratch = null;
+            if (action == LOTTERY_SCRATCH) {
+                long[] rows = new long[LotteryScratch.SIZE];
+                for (int row = 0; row < rows.length; row++) rows[row] = b.readLong();
+                scratch = new LotteryScratch(rows);
+            }
+            return new Request(action, menu, token, wager, target, choice, round, scratch);
+        }
+
+        private static boolean hasRound(int action) {
+            return action == MINE_RANDOM || action == LOTTERY_SCRATCH || action == LOTTERY_AUTO || action == LOTTERY_REBUY;
         }
     }
 
@@ -93,8 +125,9 @@ final class GamblingNetwork {
         }
     }
 
-    record MineBoard(int count, int revealed, int exploded, int visibleMines, long wager, long payout, boolean active) {
-        static final MineBoard EMPTY = new MineBoard(0, 0, -1, 0, 0, 0, false);
+    record MineBoard(int count, int revealed, int exploded, int visibleMines, long wager, long payout,
+                     boolean active, UUID roundId) {
+        static final MineBoard EMPTY = new MineBoard(0, 0, -1, 0, 0, 0, false, PacketDefaults.NO_ROUND);
     }
 
     record Totals(String turnover, String paid, String net, long rounds, long wins, long losses, boolean partial) {
@@ -112,7 +145,7 @@ final class GamblingNetwork {
     record State(int menu, UUID token, String balance, Limits limits, int crashTime,
                  int cap, long wager, String status, long played, long wins, String net,
                  String turnover, String paid, boolean partialTotals, List<Result> history, MineBoard mines,
-                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady) implements CustomPacketPayload {
+                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady, CompoundTag slots, CompoundTag lottery) implements CustomPacketPayload {
         static final Type<State> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ProjectEGambling.ID, "state"));
         static final StreamCodec<FriendlyByteBuf, State> CODEC = StreamCodec.ofMember(State::write, State::read);
 
@@ -130,9 +163,12 @@ final class GamblingNetwork {
             history.forEach(result -> result.write(b));
             b.writeByte(mines.count()).writeInt(mines.revealed()).writeByte(mines.exploded()); b.writeInt(mines.visibleMines());
             b.writeLong(mines.wager()).writeLong(mines.payout()).writeBoolean(mines.active());
+            b.writeUUID(mines.roundId());
             gameTotals.forEach(total -> total.write(b));
             casesStats.write(b);
             b.writeBoolean(betReady);
+            b.writeNbt(slots);
+            b.writeNbt(lottery);
         }
 
         static State read(FriendlyByteBuf b) {
@@ -152,11 +188,11 @@ final class GamblingNetwork {
             List<Result> history = new ArrayList<>(count);
             for (int i = 0; i < count; i++) history.add(Result.read(b));
             MineBoard mines = new MineBoard(b.readUnsignedByte(), b.readInt(), b.readByte(), b.readInt(),
-                    b.readLong(), b.readLong(), b.readBoolean());
-            List<Totals> totals = new ArrayList<>(CASES + 1);
-            for (int i = 0; i <= CASES; i++) totals.add(Totals.read(b));
+                    b.readLong(), b.readLong(), b.readBoolean(), b.readUUID());
+            List<Totals> totals = new ArrayList<>(LOTTERY + 1);
+            for (int i = 0; i <= LOTTERY; i++) totals.add(Totals.read(b));
             return new State(menu, token, balance, limits, crash, cap, wager, status, played, wins, net,
-                    turnover, paid, partial, history, mines, totals, CasesStatistics.read(b), b.readBoolean());
+                    turnover, paid, partial, history, mines, totals, CasesStatistics.read(b), b.readBoolean(), b.readNbt(), b.readNbt());
         }
     }
 

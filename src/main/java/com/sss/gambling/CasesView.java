@@ -3,6 +3,7 @@ package com.sss.gambling;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.math.BigInteger;
 import java.util.Locale;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,7 +18,6 @@ final class CasesView {
     private static final int REEL_START = 12, LANDING = REEL_START + 32;
     private static final int RESULT_FADE_MS = 340, COUNTUP_MS = 780, RESULT_EXIT_MS = 250;
     private static final int RESULT_HEIGHT = 136, FINANCIAL_DIVIDER = 106;
-    private static final float CASE_ITEM_ICON_SCALE = 1.30f;
     private static final ItemStack[] ITEMS = {
             Items.COPPER_INGOT.getDefaultInstance(), Items.IRON_INGOT.getDefaultInstance(),
             Items.GOLD_INGOT.getDefaultInstance(), Items.DIAMOND.getDefaultInstance(), Items.EMERALD.getDefaultInstance(),
@@ -49,6 +49,7 @@ final class CasesView {
         float scale() { return Math.min(1.30f, height / (float) RESULT_HEIGHT); }
         float origin(float zoom) { return top + (height - RESULT_HEIGHT * scale() * zoom) / 2; }
         float divider(float zoom) { return origin(zoom) + FINANCIAL_DIVIDER * scale() * zoom; }
+        float dividerSpan() { return Math.min(width / scale(), 295); }
     }
 
     void show(GamblingNetwork.Result result) {
@@ -105,7 +106,7 @@ final class CasesView {
     }
 
     boolean draw(GuiGraphics g, Font font, int x, int y, int w, int h, Difficulty selected,
-                 GamblingNetwork.Result result, long now) {
+                 GamblingNetwork.Result result, long now, boolean expanded) {
         insetPanel(g, x, y, w, h, palette().background);
         if (landing == null && reelDifficulty != selected) fill(selected, 0);
         if (reelDifficulty == null || w < 60 || h < 90) return false;
@@ -118,9 +119,10 @@ final class CasesView {
         boolean crossed = started >= 0 && progress < 1 && spinSoundCard >= 0
                 && centerCard > spinSoundCard && centerCard < LANDING;
         spinSoundCard = centerCard;
-        int pitch = Math.max(33, Math.min(70, (w - 12) / 5));
+        int pitch = Math.max(33, Math.min(expanded ? 112 : 70, (w - 12) / 5));
         int cardW = pitch * 4 / 5 - 2;
-        int cardH = Math.min(60, Math.max(24, Math.round((h - 88) * .33f)));
+        int maxHeight = expanded ? Math.max(60, Math.min(102, Math.round(cardW * 1.38f))) : 60;
+        int cardH = Math.min(maxHeight, Math.max(24, Math.round((h - 88) * .33f)));
         int trackX = x + 5, trackY = y + 7, trackW = w - 10;
         int trackH = (int) Math.ceil(cardH * 1.5) + Math.min(28, h / 8);
         float center = x + w / 2f, middle = trackY + trackH / 2f + 1;
@@ -205,8 +207,9 @@ final class CasesView {
         float textWidth = Math.max(font.width(itemName(item)), font.width(rarity(item))) * .60f;
         g.enableScissor(trackX, trackBottom - 4, trackX + trackWidth, (int) Math.ceil(divider));
         try {
-            CasesEffects.frameParticles(g, layout.center, trackBottom, trackWidth - 8, layout.origin(zoom),
-                    layout.scale() * zoom, divider, textWidth, item, age, emitUntil, fade);
+            float resultScale = layout.scale() * zoom;
+            CasesEffects.frameParticles(g, layout.center, trackBottom, layout.dividerSpan() * resultScale,
+                    layout.origin(zoom), resultScale, divider, textWidth, item, age, emitUntil, fade);
         } finally {
             g.disableScissor();
         }
@@ -226,10 +229,11 @@ final class CasesView {
             int edge = flash == 0 ? border(item) : CasesEffects.selectedBorder(item, border(item), flash);
             GamblingShapes.outline(g, left, top, w, h, 5, edge, surface(item));
             CasesEffects.shine(g, left, top, w, h, item, flash, now);
-            float iconSpace = h - 13;
-            scaledItem(g, item, 0, top + 1 + iconSpace / 2,
-                    Math.min(CASE_ITEM_ICON_SCALE, Math.min(w - 4, iconSpace) / 16), 1);
-            centered(g, font, label, 0, top + h - 10, w - 4, 1, cardText());
+            float labelScale = Math.min(1.35f, 1 + Math.max(0, h - 55) / 110f);
+            int caption = (int) Math.ceil(font.lineHeight * labelScale) + 5;
+            float iconSize = GamblingVisualLayout.caseIconSize(w, h, caption);
+            if (iconSize > 0) scaledItem(g, item, 0, top + 2 + (h - caption - 2) / 2f, iconSize / 16, 1);
+            centered(g, font, label, 0, top + h - caption + 1, w - 8, labelScale, cardText());
         } finally {
             g.pose().popPose();
         }
@@ -303,7 +307,7 @@ final class CasesView {
                 String payoutLabel = t("cases.payout_label").getString();
                 String netLabel = t("stats.label.net").getString();
                 float moneyScale = 1.04f + .16f * money;
-                float span = Math.min(width, 295), column = span / 2 - 7;
+                float span = layout.dividerSpan(), column = span / 2 - 7;
                 boolean stacked = column < Math.max(font.width(GamblingScreen.format(result.payout()) + " EMC"),
                         font.width(GamblingScreen.signed(BigInteger.valueOf(net)) + " EMC"));
                 GamblingShapes.rect(g, -span / 2, FINANCIAL_DIVIDER, span, 1, .2f, faded(theme.border, opacity));
@@ -341,56 +345,121 @@ final class CasesView {
         return GamblingMesh.alpha(color, Math.round(255 * visibility));
     }
 
-    int drawDrops(GuiGraphics g, Font font, int width, int height, Difficulty difficulty, int mx, int my) {
-        var theme = palette();
-        int w = Math.min(254, width - 18), row = dropRowHeight(height);
-        int x = (width - w) / 2, y = (height - (29 + row * ITEM_COUNT)) / 2;
-        int hovered = -1;
-        g.pose().pushPose();
-        try {
-            g.pose().translate(0, 0, 800);
-            g.fill(0, 0, width, height, 0xA0000000);
-            GamblingShapes.outline(g, x, y, w, row * ITEM_COUNT + 29, GamblingShapes.PANEL, theme.dialogBorder(), theme.panel);
-            fitted(g, font, t("cases.drops").getString() + " · " + t(difficulty.key()).getString(), x + 8, y + 8, w - 37, theme.text);
-            panel(g, x + w - 22, y + 3, 17, 16, clickedClose(mx, my, width, height) ? theme.hover : theme.card);
-            drawCentered(g, font, "×", x + w - 14, y + 7, theme.text);
-            for (int i = 0; i < ITEM_COUNT; i++) {
-                int top = y + 23 + row * i;
-                if (mx >= x + 6 && mx < x + w - 6 && my >= top && my < top + row - 2) hovered = i;
-                GamblingShapes.outline(g, x + 6, top, w - 12, row - 2, 4, border(i), surface(i));
-                scaledItem(g, i, x + 17, top + (row - 2) / 2f, Math.min(1, (row - 2) / 16f), 1);
-                String value = LABELS[difficulty.ordinal()][i];
-                int valueX = x + w - 11 - font.width(value);
-                String name = itemName(i).getString() + " · ";
-                String tier = rarity(i).getString();
-                int labelWidth = font.width(name) + font.width(tier);
-                float labelScale = Math.min(1, (valueX - x - 35) / (float) labelWidth);
-                if (labelScale > 0) {
-                    g.pose().pushPose();
-                    try {
-                        g.pose().translate(x + 29, top + (row - 10) / 2f, 0);
-                        g.pose().scale(labelScale, labelScale, 1);
-                        drawText(g, font, name, 0, 0, theme.text);
-                        drawText(g, font, tier, font.width(name), 0, rarityText(i));
-                    } finally {
-                        g.pose().popPose();
-                    }
-                }
-                drawText(g, font, value, valueX, top + (row - 10) / 2, cardText());
-            }
-        } finally {
-            g.pose().popPose();
+    private Difficulty previewDifficulty = Difficulty.EASY;
+    private final float[] dropHover = new float[ITEM_COUNT];
+    private long dropsFrame;
+
+    void openDrops(Difficulty difficulty) {
+        previewDifficulty = difficulty;
+        java.util.Arrays.fill(dropHover, 0);
+        dropsFrame = 0;
+    }
+
+    private static GamblingCards.Box dropBounds(int width, int height) {
+        int w = Math.min(544, width - 18), h = Math.min(258, height - 16);
+        return new GamblingCards.Box((width - w) / 2, (height - h) / 2, w, h);
+    }
+
+    private static GamblingCards.Box dropClose(GamblingCards.Box b) {
+        return new GamblingCards.Box(b.x() + b.w() - 23, b.y() + 5, 17, 16);
+    }
+
+    private static GamblingCards.Box difficultyTab(GamblingCards.Box b, int i) {
+        return GamblingCards.cell(new GamblingCards.Box(b.x() + 8, b.y() + 25, b.w() - 16, 18), 3, 1, 4, i);
+    }
+
+    boolean clickDrops(double mx, double my, int width, int height) {
+        var b = dropBounds(width, height);
+        if (dropClose(b).contains(mx, my)) return true;
+        for (int i = 0; i < Difficulty.ALL.size(); i++) {
+            if (difficultyTab(b, i).contains(mx, my)) previewDifficulty = Difficulty.ALL.get(i);
         }
-        return hovered;
+        return false;
     }
 
-    boolean clickedClose(double mx, double my, int width, int height) {
-        int w = Math.min(254, width - 18), row = dropRowHeight(height);
-        int right = (width - w) / 2 + w, y = (height - (29 + row * ITEM_COUNT)) / 2;
-        return mx >= right - 22 && mx < right - 5 && my >= y + 3 && my < y + 19;
+    CasesTooltip drawDrops(GuiGraphics g, Font font, int width, int height, int mx, int my, long now) {
+        var theme = palette();
+        var b = dropBounds(width, height);
+        float dt = dropsFrame == 0 ? 1 : (float) -Math.expm1(-(now - dropsFrame) / 85d);
+        dropsFrame = now;
+        int hovered = -1;
+        g.fill(0, 0, width, height, 0xA0000000);
+        GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), GamblingShapes.PANEL, theme.dialogBorder(), theme.panel);
+        GamblingCards.text(g, font, t("cases.drops"), b.center(), b.y() + 8, b.w() - 51, 1.12f, theme.text);
+        var close = dropClose(b);
+        GamblingCards.buttonFace(g, font, close, Component.literal("×"), theme.accent, true, close.contains(mx, my) ? 1 : 0);
+        for (int i = 0; i < Difficulty.ALL.size(); i++) {
+            Difficulty option = Difficulty.ALL.get(i);
+            var button = difficultyTab(b, i);
+            float hover = button.contains(mx, my) ? 1f : 0f;
+            int color = option == previewDifficulty ? theme.accent : theme.border;
+            GamblingCards.buttonFace(g, font, button, t(option.key()), color, true, hover);
+        }
+        var grid = new GamblingCards.Box(b.x() + 8, b.y() + 49, b.w() - 16, b.h() - 57);
+        boolean effects = GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW;
+        for (int i = 0; i < ITEM_COUNT; i++) {
+            var c = GamblingCards.cell(grid, 4, 2, 7, i);
+            if (c.contains(mx, my)) hovered = i;
+            dropHover[i] += ((hovered == i ? 1 : 0) - dropHover[i]) * dt;
+            float hover = dropHover[i];
+            int inset = 2;
+            var panel = new GamblingCards.Box(c.x() + inset, c.y() + inset, c.w() - inset * 2, c.h() - inset * 2);
+            g.enableScissor(c.x(), c.y(), c.x() + c.w(), c.y() + c.h());
+            g.pose().pushPose();
+            try {
+                float zoom = 1 + Math.min(.045f, 4f / Math.max(panel.w(), panel.h())) * hover;
+                g.pose().translate(panel.center(), panel.y() + panel.h() / 2f, 0);
+                g.pose().scale(zoom, zoom, 1);
+                g.pose().translate(-panel.center(), -panel.y() - panel.h() / 2f, 0);
+                drawDropCard(g, font, panel, i, effects, hover, now);
+            } finally {
+                g.pose().popPose();
+                g.disableScissor();
+            }
+        }
+        if (hovered < 0) return null;
+        return new CasesTooltip(hovered, List.of(t("cases.difficulty_label", t(previewDifficulty.key())),
+            t("round.multiplier", multiplier(previewDifficulty.drops.get(hovered).multiplier()))));
     }
 
-    private static int dropRowHeight(int height) { return Math.min(22, (height - 44) / ITEM_COUNT); }
+    private void drawDropCard(GuiGraphics g, Font font, GamblingCards.Box b, int tier, boolean effects, float hover, long now) {
+        var p = palette();
+        int tone = border(tier);
+        if (effects && tier >= 3) {
+            float pulse = tier >= 4 ? .5f + .5f * (float) Math.sin(now / 580d + tier) : .5f;
+            GamblingShapes.softGlow(g, b.x(), b.y(), b.w(), b.h(), 7, tone,
+                tier == SUPREME ? 4 : 2.8f, tier == SUPREME ? 4 : 2, .30f + .33f * pulse + .40f * hover);
+        }
+        GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 7, mix(tone, p.text, .15f * hover),
+            mix(surface(tier), p.panel, .22f - .16f * hover));
+        if (effects && tier >= 5) GamblingCards.sweep(g, b, 7, now / 4200d + tier * .16,
+            tier == SUPREME ? 0xffffe7a0 : rarityText(tier), hover, 15, tier >= DIVINE ? 1 : .65f);
+        if (effects && tier >= DIVINE && GamblingConfig.CASES_QUALITY.get() == GamblingConfig.CasesQuality.HIGH) {
+            int budget = tier == SUPREME ? 9 : 5;
+            GamblingMesh.draw(g, mesh -> {
+                for (int i = 0; i < budget; i++) {
+                    double time = now / 2500d + i * .23;
+                    double age = time - Math.floor(time);
+                    float px = b.x() + (float)(.11 + .78 * ((i * .38197) % 1)) * b.w();
+                    float py = b.y() + b.h() * (.44f - (float) age * .28f);
+                    CasesEffects.particle(mesh, new GamblingMesh.Point(px, py), .75, 1.65,
+                        tier == SUPREME ? 0xffffde86 : tone, (int) (120 * Math.sin(age * Math.PI)));
+                }
+            });
+        }
+        int pillHeight = Math.min(17, Math.max(12, b.h() / 5));
+        int bottom = b.y() + b.h() - pillHeight - 4;
+        int title = bottom - 22;
+        int itemRoom = Math.max(12, title - b.y() - 4);
+        int size = Math.min(45, Math.min(b.w() - 14, itemRoom - 2));
+        scaledItem(g, tier, b.center(), b.y() + (itemRoom + 1) / 2f, size / 16f, 1);
+        g.flush();
+        GamblingCards.text(g, font, itemName(tier), b.center(), title + 1, b.w() - 8, 1.02f, cardText());
+        GamblingCards.text(g, font, rarity(tier), b.center(), title + 11, b.w() - 8, .91f, rarityText(tier));
+        var pill = new GamblingCards.Box(b.x() + 5, bottom, b.w() - 10, pillHeight);
+        GamblingCards.buttonFace(g, font, pill, Component.literal(multiplier(previewDifficulty.drops.get(tier).multiplier())),
+            tone, true, 0);
+    }
 
     private static void fitted(GuiGraphics g, Font font, String text, int x, int y, int width, int ink) {
         int textWidth = font.width(text);

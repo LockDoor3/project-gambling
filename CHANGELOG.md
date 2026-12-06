@@ -2,6 +2,14 @@
 
 This changelog follows Keep a Changelog and Semantic Versioning.
 
+## 1.0.4 (Minecraft 1.20.1 Forge / Minecraft 1.21.1 NeoForge)
+
+- Added Slots with six reels, 51 paylines, cascades, Sticky Wilds, Bonus and Super Bonus, interactive line previews, and confirmed repeat purchases for paid bonuses.
+- Added Lucky Scratch and Treasure Map. Tickets use continuous scratch masks, retain unfinished progress, and offer automatic opening, paytables, statistics, and view-only historical results.
+- Expanded Treasure Map to 13 results with at most ten coal per ticket. Lucky Scratch keeps its previous return after swapping the diamond and emerald paytable entries. Previously purchased tickets retain their original rules.
+- Updated the Possible Drops window in Cases, result cards in Lottery, fullscreen layout, EMC formatting and combined history for all seven minigames.
+- Ported the current interface, resources, and server-side settlement to NeoForge 1.21.1. The NeoForge screen applies world blur before drawing the interface.
+
 ## NeoForge 1.0.3 (Minecraft 1.21.1)
 
 - Brought the current five-game interface, gameplay, sounds, effects, and history improvements to NeoForge 1.21.1.

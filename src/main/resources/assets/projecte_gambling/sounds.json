@@ -1,7 +1,62 @@
 {
-  "win": { "sounds": ["projecte_gambling:win"] },
-  "lose": { "sounds": ["projecte_gambling:lose"] },
-  "spin": { "sounds": ["projecte_gambling:spin"] },
-  "win_x50": { "sounds": ["projecte_gambling:win_x50"] }
+  "win": {
+    "sounds": [
+      "projecte_gambling:win"
+    ]
+  },
+  "lose": {
+    "sounds": [
+      "projecte_gambling:lose"
+    ]
+  },
+  "spin": {
+    "sounds": [
+      "projecte_gambling:spin"
+    ]
+  },
+  "win_x50": {
+    "sounds": [
+      "projecte_gambling:win_x50"
+    ]
+  },
+  "lottery_scratch": {
+    "sounds": [
+      "projecte_gambling:lottery_scratch"
+    ]
+  },
+  "lottery_purchase": {
+    "sounds": [
+      "projecte_gambling:lottery_purchase"
+    ]
+  },
+  "lottery_reveal": {
+    "sounds": [
+      "projecte_gambling:lottery_reveal"
+    ]
+  },
+  "lottery_multiplier": {
+    "sounds": [
+      "projecte_gambling:lottery_multiplier"
+    ]
+  },
+  "lottery_tnt": {
+    "sounds": [
+      "projecte_gambling:lottery_tnt"
+    ]
+  },
+  "lottery_heart": {
+    "sounds": [
+      "projecte_gambling:lottery_heart"
+    ]
+  },
+  "lottery_match": {
+    "sounds": [
+      "projecte_gambling:lottery_match"
+    ]
+  },
+  "lottery_max_win": {
+    "sounds": [
+      "projecte_gambling:lottery_max_win"
+    ]
+  }
 }
-

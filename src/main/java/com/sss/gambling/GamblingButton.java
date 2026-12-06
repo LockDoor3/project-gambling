@@ -15,6 +15,8 @@ final class GamblingButton extends Button {
             {"#..#..#.", "........", ".#..#..#", "........", "#..#..#.", "........", ".#..#..#", "........"},
             {".######.", "#......#", "#......#", "########", "#..##..#", "#......#", "#......#", ".######."},
             {".######.", "#..#...#", "#..#...#", "#..###.#", "#......#", "#......#", "#......#", ".######."},
+            {"........", ".######.", "##.#..##", ".#.#..#.", ".#.#..#.", "##.#..##", ".######.", "........"},
+            {"########", "#......#", "#.#.##.#", "#.#....#", "#.###..#", "#......#", "########", "..#..#.."},
             {"......##", "......##", "...##.##", "...##.##", "##.##.##", "##.##.##", "##.##.##", "########"},
             {"..####..", ".#....#.", "##.##.##", "#.#..#.#", "#.#..#.#", "##.##.##", ".#....#.", "..####.."}
     };
@@ -25,6 +27,7 @@ final class GamblingButton extends Button {
     private boolean raised;
     private boolean fitLabel;
     private boolean wrapLabel;
+    private boolean lightning, lotteryFace;
     private Component description;
     private GamblingPalette preview;
     private float navigation;
@@ -51,6 +54,10 @@ final class GamblingButton extends Button {
 
     void wrapLabel() { wrapLabel = true; }
 
+    void lightning() { lightning = true; }
+
+    void lotteryFace() { lotteryFace = true; }
+
     void card(int icon, Component description) {
         setIcon(icon);
         this.description = description;
@@ -76,6 +83,10 @@ final class GamblingButton extends Button {
 
     void pulse(long now, int duration) { pulseAt = now; pulseDuration = duration; }
 
+    void copyPulse(GamblingButton previous) {
+        if (previous != null) pulse(previous.pulseAt, previous.pulseDuration);
+    }
+
     @Override
     protected void renderWidget(GuiGraphics g, int mx, int my, float partial) {
         var theme = GamblingTheme.palette();
@@ -87,6 +98,20 @@ final class GamblingButton extends Button {
         if (raised) navigation += ((active || wrapLabel ? selected : 0) - navigation) * dt;
         press += ((animated && pressedAt != 0 && now - pressedAt < 70 ? 1 : 0) - press) * dt;
         last = now;
+        if (lotteryFace) {
+            var font = Minecraft.getInstance().font;
+            LotteryPanels.action(g, font, new GamblingCards.Box(getX(), getY(), width, height),
+                getMessage(), active, hover, press, primary);
+            return;
+        }
+        if (description != null) {
+            renderCard(g, now);
+            return;
+        }
+        if (lightning) {
+            renderLightning(g, theme);
+            return;
+        }
         int base = tileColor != 0 ? tileColor : !active ? theme.disabled() : primary ? theme.primary() : theme.card;
         int color = GamblingTheme.mix(base, theme.buttonHover(), active ? hover * 0.36f : 0);
         float glow = animated && pulseAt != 0 && now - pulseAt < pulseDuration
@@ -126,6 +151,21 @@ final class GamblingButton extends Button {
                         : tileColor == theme.explodedTile() ? theme.primaryText() : theme.loss();
             }
         }
+        if (mineTile) {
+            String glyph = getMessage().getString();
+            if (glyph.isEmpty()) return;
+            int face = height - depth, glyphHeight = font.lineHeight - 1, measured = font.width(glyph);
+            float scale = GamblingVisualLayout.mineGlyphScale(width, face, measured, glyphHeight, glow);
+            int ink = glow > 0 && !theme.flat() ? theme.text : textColor;
+            g.pose().pushPose();
+            try {
+                g.pose().translate(getX() + (width - measured * scale) / 2,
+                        getY() + (face - glyphHeight * scale) / 2 + press * depth, 0);
+                g.pose().scale(scale, scale, 1);
+                GamblingTheme.drawText(g, font, glyph, 0, 0, ink);
+            } finally { g.pose().popPose(); }
+            return;
+        }
         if (preview != null) {
             drawPreview(g, theme, selected != 0);
             textY += 5;
@@ -135,10 +175,18 @@ final class GamblingButton extends Button {
                 : font.plainSubstrByWidth(getMessage().getString(), width - (icon < 0 ? 8 : 23));
         if (icon < 0) {
             if (wrapLabel && font.width(label) > width - 4) {
-                int gap = label.lastIndexOf(' ');
+                int gap = -1, widest = Integer.MAX_VALUE;
+                for (int split = label.indexOf(' '); split >= 0; split = label.indexOf(' ', split + 1)) {
+                    int span = Math.max(font.width(label.substring(0, split)), font.width(label.substring(split + 1)));
+                    if (span < widest) {
+                        gap = split;
+                        widest = span;
+                    }
+                }
                 if (gap > 0) {
                     String first = label.substring(0, gap), second = label.substring(gap + 1);
-                    float fitted = Math.min(.86f, (width - 4f) / Math.max(font.width(first), font.width(second)));
+                    float rows = (height - depth - 1f) / (2 * font.lineHeight);
+                    float fitted = Math.min(rows, Math.min(1, (width - 4f) / widest));
                     g.pose().pushPose();
                     try {
                         g.pose().translate(getX() + width / 2f, textY + 4, 0);
@@ -185,16 +233,85 @@ final class GamblingButton extends Button {
                 }
             }
         }
-        if (description == null) {
-            GamblingTheme.drawText(g, font, label, getX() + 18, textY,
-                    theme.flat() ? textColor
-                            : GamblingTheme.mix(theme.raisedText(), theme.primaryText(), Math.max(navigation, hover * .7f)));
-        } else {
-            GamblingTheme.drawText(g, font, label, getX() + 20, textY - 5, theme.text);
-            GamblingTheme.drawText(g, font, font.plainSubstrByWidth(description.getString(), width - 42),
-                    getX() + 20, textY + 5, theme.secondaryText());
-            GamblingTheme.drawText(g, font, "›", getX() + width - 13, textY, theme.accentText());
+        GamblingTheme.drawText(g, font, label, getX() + 18, textY,
+                theme.flat() ? textColor
+                        : GamblingTheme.mix(theme.raisedText(), theme.primaryText(), Math.max(navigation, hover * .7f)));
+    }
+
+    private void renderCard(GuiGraphics g, long now) {
+        var p = GamblingTheme.palette();
+        var font = Minecraft.getInstance().font;
+        int x = getX(), y = getY();
+        int accent = GamblingCards.gameColor(icon), ink = GamblingCards.textAccent(accent);
+        GamblingCards.frame(g, new GamblingCards.Box(x, y, width, height), accent, hover, press, false, now, icon);
+        boolean compact = height < 86, shortCard = height < 54;
+        boolean tiny = height < 42;
+        int iconSize = tiny ? 8 : shortCard ? 12 : compact ? 16 : Math.min(32, Math.max(24, height / 3 - 3));
+        int groupTop = compact ? y : y + (height - 86) / 4;
+        int titleY = compact ? y + (shortCard ? 5 : 8) : groupTop + 9 + iconSize + 4;
+        int shifted = Math.round(press * (shortCard ? 1 : 1.8f));
+        int iconX = compact ? x + 7 : x + (width - iconSize) / 2;
+        int iconY = groupTop + (shortCard ? 3 : 7) + shifted;
+        int iconPad = shortCard ? 1 : 2;
+        GamblingShapes.rect(g, iconX - iconPad, iconY - iconPad, iconSize + 2 * iconPad, iconSize + 2 * iconPad, 5,
+                GamblingTheme.mix(p.inset(), accent, .18f));
+        for (int row = 0; row < 8; row++) {
+            for (int col = 0; col < 8; col++) {
+                if (ICONS[icon][row].charAt(col) != '#') continue;
+                g.fill(iconX + col * iconSize / 8, iconY + row * iconSize / 8,
+                        iconX + (col + 1) * iconSize / 8, iconY + (row + 1) * iconSize / 8, ink);
+            }
         }
+        int textLeft = x + (compact ? 27 : 6), room = x + width - 6 - textLeft;
+        GamblingCards.text(g, font, getMessage(), textLeft + room / 2, titleY + shifted, room,
+                compact ? 1 : 1.15f, p.text);
+        int actionHeight = tiny ? 10 : compact ? 13 : 17;
+        int actionY = y + height - actionHeight - (shortCard ? 3 : 5);
+        int descriptionY = tiny ? y + 13 : shortCard ? y + 16 : compact ? y + 25 : titleY + 13;
+        int lines = Math.min(3, (actionY - descriptionY - 1) / 9);
+        if (lines == 1) {
+            String label = description.getString();
+            if (font.width(label) > width - 10) label = font.plainSubstrByWidth(label, width - 16) + "…";
+            GamblingTheme.drawCentered(g, font, label, x + width / 2, descriptionY, p.secondaryText());
+        } else if (lines > 1) {
+            var wrapped = font.split(description, width - 10);
+            for (int i = 0; i < Math.min(wrapped.size(), lines); i++) {
+                var line = wrapped.get(i);
+                GamblingTheme.drawText(g, font, line, x + (width - font.width(line)) / 2,
+                        descriptionY + 9 * i, p.secondaryText());
+            }
+        }
+        int actionWidth = Math.min(width - 10, 78);
+        GamblingCards.buttonFace(g, font, new GamblingCards.Box(x + (width - actionWidth) / 2,
+                actionY + shifted, actionWidth, actionHeight), Component.translatable("gambling.home.play"), accent, active, hover);
+    }
+
+    private static final String[] BOLT = {"...##..", "..###..", ".###...", "######.", "..###..", ".###...", ".##....", "#......"};
+
+    private void renderLightning(GuiGraphics g, GamblingPalette p) {
+        int x = getX(), y = getY();
+        boolean fast = selection > 0;
+        int accent = GamblingCards.textAccent(p.accent);
+        int surface = fast ? GamblingTheme.mix(p.card, p.accent, .24f + hover * .14f)
+                           : GamblingTheme.mix(p.inset(), p.hover, .25f + hover * .17f);
+        if (fast && CasesEffects.qualityGlow() > .3f)
+            GamblingShapes.softGlow(g, x, y, width, height, 6, p.accent, 3, 2, .75f);
+        GamblingShapes.outline(g, x, y, width, height, 6, fast ? p.accent : p.border, surface);
+        int scale = Math.max(1, Math.min(2, (height - 5) / 8));
+        int px = x + (width - 7 * scale) / 2, py = y + (height - 8 * scale) / 2 + Math.round(press * 1.4f);
+        int color = fast ? accent : p.secondaryText();
+        for (int row = 0; row < 8; row++) {
+            for (int col = 0; col < 7; col++) {
+                if (!bolt(row, col)) continue;
+                boolean inner = bolt(row - 1, col) && bolt(row + 1, col) && bolt(row, col - 1) && bolt(row, col + 1);
+                int ink = fast || !inner ? color : surface;
+                g.fill(px + col * scale, py + row * scale, px + (col + 1) * scale, py + (row + 1) * scale, ink);
+            }
+        }
+    }
+
+    private static boolean bolt(int row, int col) {
+        return row >= 0 && row < BOLT.length && col >= 0 && col < 7 && BOLT[row].charAt(col) == '#';
     }
 
     private void drawFlat(GuiGraphics g, GamblingPalette theme, boolean accented, float glow) {
