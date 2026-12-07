@@ -58,7 +58,7 @@ final class CasesEffects {
     }
 
     private static int trackBase(GamblingPalette theme) {
-        return mix(theme.inset(), theme.background, theme.flat() ? .26f : .45f);
+        return theme.flat() ? 0xFFD4CEC8 : mix(theme.inset(), theme.background, .45f);
     }
 
     private static int trackLit(GamblingPalette theme, int base) {

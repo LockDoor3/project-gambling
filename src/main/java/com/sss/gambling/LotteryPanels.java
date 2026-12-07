@@ -67,7 +67,7 @@ final class LotteryPanels {
     }
 
     void dialog(LotteryView view, GuiGraphics g, Font font, int width, int height, int mx, int my, long now,
-                LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum) {
+                LotteryView.Dialog dialog, Type type, CompoundTag ticket, boolean pending, String error, long minimum, boolean mayBuy) {
         g.fill(0, 0, width, height, 0xb9000000);
         Box b = dialogBox(dialog, width, height);
         GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 8, palette().accent, palette().panel);
@@ -82,7 +82,7 @@ final class LotteryPanels {
         switch (dialog) {
             case TYPES -> drawTypes(view, g, font, b, mx, my, now);
             case PAYTABLE -> paytable.draw(g, font, inside(b), type, mx, my, minimum);
-            case RESULT, HISTORY -> drawResult(view, g, font, b, ticket, type, dialog, now, mx, my, pending, error);
+            case RESULT, HISTORY -> drawResult(view, g, font, b, ticket, type, dialog, now, mx, my, pending, error, mayBuy);
         }
     }
 
@@ -109,7 +109,7 @@ final class LotteryPanels {
     }
 
     private static void drawResult(LotteryView view, GuiGraphics g, Font font, Box b, CompoundTag ticket, Type type,
-                                   LotteryView.Dialog dialog, long now, int mx, int my, boolean pending, String error) {
+                                   LotteryView.Dialog dialog, long now, int mx, int my, boolean pending, String error, boolean mayBuy) {
         boolean history = dialog == LotteryView.Dialog.HISTORY;
         boolean max = ticket.getBoolean("max"), big = ticket.getBoolean("big");
         int color = max ? GOLD : big ? GamblingCards.textAccent(GOLD) : palette().accentText();
@@ -135,7 +135,7 @@ final class LotteryPanels {
         if (!history) {
             if (!error.isEmpty()) GamblingCards.text(g, font, Component.translatable("gambling.status." + error),
                 b.center(), action.y() - 12, b.w() - 16, .92f, palette().loss());
-            action(g, font, action, t("buy_again"), !pending, action.contains(mx, my), true);
+            action(g, font, action, t("buy_again"), mayBuy && !pending, action.contains(mx, my), true);
         }
         Box proceed = resultButton(b, 0);
         action(g, font, proceed, t(history ? "close" : "continue"), !pending, proceed.contains(mx, my), false);

@@ -37,7 +37,7 @@ final class CasesView {
     private String landingLabel;
     private long started = -1;
     private int spinSoundCard = -1;
-    private GamblingConfig.CasesSpeed speed = GamblingConfig.CasesSpeed.NORMAL;
+    private int spinDuration = SPIN_MS;
     private GamblingNetwork.Result visibleResult;
     private long visibleAge, particleAge, visibleSince = -1;
     private boolean suppressBurst;
@@ -63,11 +63,7 @@ final class CasesView {
         reel[LANDING] = landing.item();
     }
 
-    void start(GamblingNetwork.Result result, long now) {
-        start(result, now, GamblingConfig.CASES_SPEED.get());
-    }
-
-    void start(GamblingNetwork.Result result, long now, GamblingConfig.CasesSpeed selectedSpeed) {
+    void start(GamblingNetwork.Result result, long now, int duration) {
         exiting = visibleResult == null || visibleResult.id().equals(result.id())
                 ? null : new ExitResult(visibleResult, visibleAge, particleAge);
         visibleResult = null;
@@ -85,11 +81,11 @@ final class CasesView {
         landingLabel = multiplier(outcome.multiplier());
         reel[LANDING] = outcome.item();
         spinSoundCard = REEL_START;
-        speed = selectedSpeed;
+        spinDuration = duration;
         started = now;
     }
 
-    boolean locked(long now) { return started >= 0 && now - started < speed.duration(SPIN_MS); }
+    boolean locked(long now) { return started >= 0 && now - started < spinDuration; }
 
     void leave() {
         if (visibleResult != null) suppressBurst = true;
@@ -111,10 +107,10 @@ final class CasesView {
         if (landing == null && reelDifficulty != selected) fill(selected, 0);
         if (reelDifficulty == null || w < 60 || h < 90) return false;
         long elapsed = started < 0 ? COUNTUP_MS + RESULT_FADE_MS
-                : Math.max(0, now - started - speed.duration(SPIN_MS));
-        double progress = started < 0 ? 1 : Math.max(0, Math.min(1, (now - started) / (double) speed.duration(SPIN_MS)));
+                : Math.max(0, now - started - spinDuration);
+        double progress = started < 0 ? 1 : Math.max(0, Math.min(1, (now - started) / (double) spinDuration));
         double position = REEL_START + (landing == null ? 0 : LANDING - REEL_START)
-                * progress * progress * (3 - 2 * progress);
+                * SpinAnimation.progress(progress);
         int centerCard = (int) Math.floor(position);
         boolean crossed = started >= 0 && progress < 1 && spinSoundCard >= 0
                 && centerCard > spinSoundCard && centerCard < LANDING;
@@ -328,6 +324,16 @@ final class CasesView {
         } finally {
             g.pose().popPose();
         }
+    }
+
+    private static void drawResultAmount(GuiGraphics g, Font font, int x, int width, String label, String value,
+                                         int ink, float opacity) {
+        var p = palette();
+        GamblingShapes.outline(g, x, 109, width, 27, 6, faded(mix(p.border, ink, .31f), opacity),
+                faded(mix(p.panel, ink, .10f), opacity));
+        int midpoint = x + width / 2;
+        centered(g, font, label, midpoint, 113, width - 8, .91f, faded(p.secondaryText(), opacity));
+        centered(g, font, value, midpoint, 124, width - 8, 1.13f, faded(ink, opacity));
     }
 
     private static float reveal(long elapsed, int delay) {

@@ -10,7 +10,6 @@ final class GamblingRules {
     static final int HUNDREDTHS = 100;
     static final int CRASH_MAX_MULTIPLIER = 1000 * HUNDREDTHS;
     static final long MAX_AMOUNT = 1_000_000_000_000L;
-    static final long MAX_INPUT = 100 * MAX_AMOUNT;
     private static final String EMC_SUFFIXES = "KkMmBbTtКкМмБбВвТт";
     private static final Pattern EMC_INPUT = Pattern.compile("([0-9]+(?:[.,][0-9]+)?)([" + EMC_SUFFIXES + "]*)");
     private static final Pattern CRASH_AUTO_INPUT = Pattern.compile("[0-9]+(?:[.,][0-9]{1,2})?");
@@ -31,8 +30,14 @@ final class GamblingRules {
     }
 
     static long parseEmc(String text) {
+        return Math.max(0, parseNonnegativeEmc(text));
+    }
+
+    static long parseNonnegativeEmc(String text) {
         var match = EMC_INPUT.matcher(text);
-        if (!match.matches()) return 0;
+        if (!match.matches()) return -1;
+        BigDecimal value = new BigDecimal(match.group(1).replace(',', '.'));
+        if (value.signum() == 0) return 0;
         int exponent = 0;
         for (int i = match.start(2); i < match.end(2); i++) {
             exponent += switch (Character.toUpperCase(text.charAt(i))) {
@@ -42,12 +47,12 @@ final class GamblingRules {
                 default -> 12;
             };
             // Beyond this a nonzero value cannot fit, even with all available fractional digits.
-            if (exponent - 19 > match.end(1) - match.start(1)) return 0;
+            if (exponent - 19 > match.end(1) - match.start(1)) return -1;
         }
         try {
-            return new BigDecimal(match.group(1).replace(',', '.')).scaleByPowerOfTen(exponent).longValueExact();
+            return value.scaleByPowerOfTen(exponent).longValueExact();
         } catch (ArithmeticException ignored) {
-            return 0;
+            return -1;
         }
     }
 
@@ -67,15 +72,18 @@ final class GamblingRules {
     }
 
     static double upgradeChance(long wager, long target, int rtp) {
-        return (wager * rtp) / (double) (target * SCALE);
+        if (wager <= Long.MAX_VALUE / Math.max(1, rtp) && target <= Long.MAX_VALUE / SCALE)
+            return (wager * rtp) / (double) (target * SCALE);
+        return (wager * (double) rtp) / (target * (double) SCALE);
     }
 
     static long upgradeTarget(long wager, int chancePercent, int rtp) {
-        if (wager <= 0 || wager > MAX_AMOUNT) return 0;
+        if (wager <= 0 || wager == Long.MAX_VALUE) return 0;
         long max = upgradePayoutLimit(wager, rtp);
         if (max <= wager) return 0;
-        long rounded = BigDecimal.valueOf(wager * rtp)
-                .divide(BigDecimal.valueOf(chancePercent * 100L), 0, RoundingMode.HALF_UP).longValueExact();
+        long rounded = BigDecimal.valueOf(wager).multiply(BigDecimal.valueOf(rtp))
+                .divide(BigDecimal.valueOf(chancePercent * 100L), 0, RoundingMode.HALF_UP)
+                .min(BigDecimal.valueOf(max)).longValueExact();
         return Math.max(wager + 1, Math.min(max, rounded));
     }
 
@@ -101,7 +109,12 @@ final class GamblingRules {
     static long upgradePayoutLimit(long wager, int rtp) {
         // A 1% minimum chance means payout <= wager * RTP * 100.
         int numerator = Math.min(SCALE, rtp);
-        return multiply(wager, numerator, SCALE / 100);
+        return cappedPayout(wager, numerator, SCALE / 100);
+    }
+
+    static long cappedPayout(long wager, int numerator, int denominator) {
+        return BigInteger.valueOf(wager).multiply(BigInteger.valueOf(numerator))
+                .divide(BigInteger.valueOf(denominator)).min(BigInteger.valueOf(Long.MAX_VALUE)).longValueExact();
     }
 
     static int upgradeGrade(double chance) {
@@ -141,12 +154,26 @@ final class GamblingRules {
             return numerator.multiply(BigInteger.valueOf(wager)).divide(denominator).longValueExact();
         }
 
-        // Logarithmic growth joins the original curve at 50x with the same slope.
-        double rawMultiplier = numerator.doubleValue() / denominator.doubleValue();
-        double multiplier = MINES_SLOWDOWN_START
-                + MINES_GROWTH_SCALE * StrictMath.log1p((rawMultiplier - MINES_SLOWDOWN_START) / MINES_GROWTH_SCALE);
-        return BigDecimal.valueOf(multiplier).multiply(BigDecimal.valueOf(wager))
+        return slowedMinesMultiplier(numerator, denominator).multiply(BigDecimal.valueOf(wager))
                 .setScale(0, RoundingMode.DOWN).longValueExact();
+    }
+
+    static BigDecimal minesFullMultiplier(int mines, int rtp) {
+        BigInteger numerator = BigInteger.valueOf(rtp), denominator = BigInteger.valueOf(SCALE);
+        for (int i = 0; i < MINE_CELLS - mines; i++) {
+            numerator = numerator.multiply(BigInteger.valueOf(MINE_CELLS - i));
+            denominator = denominator.multiply(BigInteger.valueOf(MINE_CELLS - mines - i));
+        }
+        if (numerator.compareTo(denominator.multiply(BigInteger.valueOf(MINES_SLOWDOWN_START))) > 0)
+            return slowedMinesMultiplier(numerator, denominator);
+        // With all safe cells uncovered, the odds are 1 / C(25, mines).
+        return new BigDecimal(numerator).divide(new BigDecimal(denominator));
+    }
+
+    private static BigDecimal slowedMinesMultiplier(BigInteger numerator, BigInteger denominator) {
+        double rawMultiplier = numerator.doubleValue() / denominator.doubleValue();
+        return BigDecimal.valueOf(MINES_SLOWDOWN_START
+                + MINES_GROWTH_SCALE * StrictMath.log1p((rawMultiplier - MINES_SLOWDOWN_START) / MINES_GROWTH_SCALE));
     }
 
     private GamblingRules() {}

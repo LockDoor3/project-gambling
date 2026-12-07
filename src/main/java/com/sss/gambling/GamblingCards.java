@@ -24,6 +24,46 @@ final class GamblingCards {
                 availableWidth * (col + 1) / columns - left, availableHeight * (row + 1) / rows - top);
     }
 
+    static Box homeCell(Box grid, int count, int index) {
+        int columns = count == 7 ? 4 : count >= 5 ? 3 : count;
+        int rows = count >= 5 ? 2 : 1;
+        Box start = cell(grid, columns, rows, 11, index);
+        if ((count != 5 && count != 7) || index != count - 1) return start;
+        Box end = cell(grid, columns, rows, 11, index + 1);
+        return new Box(start.x(), start.y(), end.x() + end.w() - start.x(), start.h());
+    }
+
+    static void homeFrame(GuiGraphics g, Box box, int color, float hover, float press, long now,
+                          long lastHover, int seed) {
+        var p = palette();
+        int fill = mix(p.card, color, .13f + hover * .10f);
+        int edge = mix(p.border, color, .38f + hover * .45f);
+        var quality = GamblingConfig.CASES_QUALITY.get();
+        boolean high = quality == GamblingConfig.CasesQuality.HIGH;
+        if (hover > .012f && quality != GamblingConfig.CasesQuality.LOW) {
+            GamblingShapes.softGlow(g, box.x(), box.y(), box.w(), box.h(), CORNER, color, 2.5f,
+                    high ? 3 : 2, hover);
+        }
+        GamblingShapes.rect(g, box.x(), box.y() + 3, box.w(), box.h() - 3, CORNER,
+                mix(p.raisedDepth(), color, .15f));
+        GamblingShapes.outline(g, box.x(), box.y() + 2 * press, box.w(), box.h() - 3, CORNER, edge, fill);
+        if (hover <= .012f || quality == GamblingConfig.CasesQuality.LOW) return;
+
+        double phase = Math.floorMod(now + seed * 613L, 2200L) / 2200.0;
+        sweep(g, box, CORNER, phase, textAccent(color), hover, high ? 15 : 10, hover);
+        GamblingMesh.draw(g, mesh -> {
+            for (int i = 0; i < (high ? 5 : 3); i++) {
+                long time = now + seed * 173L + i * 307L;
+                long age = Math.floorMod(time, 1080);
+                if (age >= 640 || now - age > lastHover) continue;
+                double t = age / 640.0;
+                var point = rimPoint(box, CORNER, 3, Math.floorMod(time / 1080 * 281 + i * 173, 997) / 997.0 + .045 * t);
+                int opacity = (int) (125 * Math.sin(Math.PI * t) * hover);
+                CasesEffects.particle(mesh, point, high ? 1.25 : .9, 2.2, color, opacity);
+            }
+        });
+    }
+
     static int gameColor(int game) { return GAMES[game - GamblingNetwork.CRASH]; }
 
     static int textAccent(int color) {
@@ -107,10 +147,11 @@ final class GamblingCards {
 
     static void buttonFace(GuiGraphics g, Font font, Box box, Component title, int color, boolean enabled, float hover) {
         var p = palette();
-        int fill = enabled ? mix(p.card, color, .24f + hover * .12f) : p.disabled();
-        GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h(), 5,
-                mix(p.border, color, enabled ? .46f : .14f), fill);
-        text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - 8) / 2),
+        int fill = enabled ? mix(p.raised(), color, .18f + hover * .12f) : p.disabled();
+        int depth = Math.min(3, box.h() / 4);
+        GamblingShapes.raised(g, box.x(), box.y(), box.w(), box.h(), 5, depth, 0,
+                p.raisedDepth(), fill, mix(fill, color, enabled ? .22f : .08f));
+        text(g, font, title, box.center(), box.y() + Math.max(1, (box.h() - depth - 8) / 2),
                 box.w() - 6, .95f, enabled ? p.text : p.secondaryText());
     }
 

@@ -10,6 +10,12 @@ public final class GamblingRulesTest {
     private static final long LARGE_LEGACY_MINES_PAYOUT = 5_200_300_000_000_000_000L;
 
     public static void main(String[] args) {
+        checkDevelopmentUpdate();
+        if (args.length != 0 && args[0].equals("--development-update")) {
+            GamblingPaletteTest.verify();
+            checkReleaseCompatibility();
+            return;
+        }
         checkAdaptiveInterface();
         checkFullscreenDetails();
         checkRandomMineTile();
@@ -395,6 +401,121 @@ public final class GamblingRulesTest {
                         && GamblingConfig.CasesSpeed.VERY_FAST.duration(CasesRules.SPIN_MS) == 1000,
                 "Cases spin lengths");
         return saved;
+    }
+
+    private static void checkDevelopmentUpdate() {
+        check(GamblingConfig.MIN.getDefault() == 100 && GamblingConfig.MAX.getDefault() == 1_000_000_000,
+                "Apply the new wager defaults");
+        check(GamblingConfig.PROJECTE_UI.getDefault() && !GamblingConfig.PUBLIC_GUI.getDefault()
+                && GamblingConfig.gameToggles().stream().allMatch(option -> option.getDefault()),
+                "All games and the ProjectE button are enabled, public command is private by default");
+        check(GamblingConfig.validWagerLimits(GamblingRules.parseEmc("1,5к"), GamblingRules.parseEmc("1КМ")),
+                "Limits accept exact EMC shorthand");
+        check(!GamblingConfig.validWagerLimits(GamblingRules.parseEmc("-1"), 100)
+                && !GamblingConfig.validWagerLimits(100, 99)
+                && !GamblingConfig.validWagerLimits(1, -1), "Reject invalid limits");
+        check(GamblingRules.parseNonnegativeEmc("0") == 0
+                && GamblingRules.parseNonnegativeEmc("0,001") == -1
+                && GamblingRules.parseNonnegativeEmc("9223372036854775808") == -1
+                && GamblingRules.parseNonnegativeEmc("1MMM") == 1_000_000_000_000_000_000L
+                && GamblingRules.parseNonnegativeEmc("1Т") == 1_000_000_000_000L,
+                "Distinguish unlimited, invalid, overflow and exact compounded suffixes");
+        check(GamblingConfig.validWagerLimits(100, 0)
+                && GamblingConfig.validWagerLimits(100, Long.MAX_VALUE), "Support the whole nonnegative maximum range");
+        checkWagerBoundaries();
+        var disabled = new GamblingNetwork.Limits(RTP, 100, 10_000_000, 5000, 0);
+        for (int action = GamblingNetwork.CRASH; action <= GamblingNetwork.LOTTERY; action++) {
+            check(!GamblingServer.allowsRequest(disabled, action), "Reject all new disabled-game rounds");
+            var toggled = new GamblingNetwork.Limits(RTP, 100, 10_000_000, 5000, 1 << (action - 1));
+            for (int game = GamblingNetwork.CRASH; game <= GamblingNetwork.LOTTERY; game++) {
+                check(GamblingServer.allowsRequest(toggled, game) == (game == action), "Toggles are independent");
+            }
+        }
+        check(!GamblingServer.allowsRequest(disabled, GamblingNetwork.SLOTS_QUOTE)
+                && !GamblingServer.allowsRequest(disabled, GamblingNetwork.LOTTERY_REBUY),
+                "Reject bonus quotes and lottery repeat purchases while disabled");
+        for (int action : new int[]{GamblingNetwork.CASH_OUT, GamblingNetwork.MINE_REVEAL, GamblingNetwork.MINE_RANDOM,
+                GamblingNetwork.MINE_CASH_OUT, GamblingNetwork.SLOTS_NEXT, GamblingNetwork.SLOTS_ACK,
+                GamblingNetwork.LOTTERY_SCRATCH, GamblingNetwork.LOTTERY_AUTO}) {
+            check(GamblingServer.allowsRequest(disabled, action), "Existing paid round actions remain available");
+        }
+
+        check(SpinAnimation.duration(CasesRules.SPIN_MS, false) == 4000
+                && SpinAnimation.duration(CasesRules.SPIN_MS, true) == 2667
+                && SpinAnimation.duration(GamblingConfig.ROULETTE_DURATION.getDefault() * 100, true) == 1333
+                && SpinAnimation.duration(GamblingConfig.UPGRADE_DURATION.getDefault() * 100, true) == 1333,
+                "The visual lightning setting uses the original duration divided by 1.5");
+        check(SpinAnimation.progress(-1) == 0 && SpinAnimation.progress(2) == 1, "Exact animation endpoints");
+        double last = 0, speed = Double.POSITIVE_INFINITY;
+        for (int frame = 1; frame <= 1000; frame++) {
+            double progress = SpinAnimation.progress(frame / 1000.0);
+            check(progress >= last && progress - last <= speed + 1e-14, "Animation decelerates smoothly");
+            speed = progress - last;
+            last = progress;
+        }
+        check(speed < .000001, "Animation settles without a jump");
+
+        for (int width : new int[]{175, 430, 800}) {
+            var grid = new GamblingCards.Box(10, 20, width, 105);
+            for (int count = 1; count <= 7; count++) {
+                var cell = GamblingCards.homeCell(grid, count, 0);
+                for (int i = 1; i < count; i++) {
+                    var next = GamblingCards.homeCell(grid, count, i);
+                    if (next.y() == cell.y()) check(next.x() == cell.x() + cell.w() + 11, "Stable card gap");
+                    else check(cell.x() + cell.w() == grid.x() + grid.w() && next.x() == grid.x(),
+                            "Both rows occupy the full width");
+                    cell = next;
+                }
+                check(cell.x() + cell.w() == grid.x() + grid.w(), "No reserved empty cells");
+            }
+        }
+        System.out.println("Development update checks passed");
+    }
+
+    private static void checkWagerBoundaries() {
+        var unlimited = new GamblingNetwork.Limits(RTP, 100, 0, 5000, 127);
+        var capped = new GamblingNetwork.Limits(RTP, 100, 1_000_000_000, 5000, 127);
+        BigInteger rich = BigInteger.valueOf(Long.MAX_VALUE).multiply(BigInteger.TEN);
+        for (int game = GamblingNetwork.CRASH; game <= GamblingNetwork.LOTTERY; game++) {
+            int choice = game == GamblingNetwork.MINES ? 3 : 0;
+            check(GamblingWagers.maximum(unlimited, game, choice, rich) > GamblingRules.MAX_AMOUNT,
+                    "Unlimited wagers can surpass the old artificial ceiling");
+            check(GamblingWagers.maximum(capped, game, choice, rich) == 1_000_000_000,
+                    "All seven games honor configured maximum");
+            check(GamblingWagers.maximum(unlimited, game, choice, BigInteger.valueOf(43_000)) == 43_000,
+                    "All seven games honor the available balance");
+        }
+        long crash = GamblingWagers.maximum(unlimited, GamblingNetwork.CRASH, 0, rich);
+        check(crash == Long.MAX_VALUE / 1000 && GamblingRules.multiply(crash, 1000, 1) > 0,
+                "Crash maximum fits the complete payout");
+        long zero = GamblingWagers.maximum(unlimited, GamblingNetwork.ROULETTE, 2, rich);
+        check(GamblingRules.roulettePayout(zero, RTP, 2) > 0, "Roulette zero payout is representable");
+        for (int count = 1; count < GamblingRules.MINE_CELLS; count++) {
+            long stake = GamblingWagers.maximum(unlimited, GamblingNetwork.MINES, count, rich);
+            check(GamblingRules.minesPayout(stake, count, GamblingRules.MINE_CELLS - count, RTP) > 0,
+                    "Mines maximum survives all safe picks");
+        }
+        for (var type : LotteryRules.Type.values()) {
+            long stake = GamblingWagers.maximum(unlimited, GamblingNetwork.LOTTERY, type.ordinal(), rich);
+            check(LotteryRules.canRepresentPayout(type, stake) && !LotteryRules.canRepresentPayout(type, stake + 1),
+                    "Lottery wager maximum respects each ticket");
+        }
+        check(GamblingWagers.maximum(unlimited, GamblingNetwork.SLOTS, 0, rich) == SlotsRules.MAX_WAGER,
+                "Slots preserves the payout arithmetic bound");
+        long wager = 1_000_000_000_000_000_000L, target = 2 * wager;
+        check(GamblingRules.upgradeChance(wager, target, RTP) > .47
+                && GamblingRules.upgradePayoutLimit(wager, RTP) == Long.MAX_VALUE, "Large Upgrader values stay valid");
+        BigInteger nearFull = GamblingWagers.MAX_BALANCE.subtract(BigInteger.valueOf(9990));
+        check(GamblingWagers.maximum(unlimited, GamblingNetwork.CRASH, 0, nearFull) == 10,
+                "ProjectE balance still has room for the maximum profit");
+        var data = new net.minecraft.nbt.CompoundTag();
+        var pending = new net.minecraft.nbt.CompoundTag();
+        var id = java.util.UUID.randomUUID();
+        pending.putUUID("id", id);
+        pending.putLong("wager", crash);
+        data.put("pending", pending);
+        check(GamblingServer.consumePending(data, id, crash) == crash && GamblingServer.consumePending(data, id, crash) == 0,
+                "A large existing paid stake is consumed once under updated limits");
     }
 
     private static void checkCases() {

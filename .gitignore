@@ -29,6 +29,10 @@ mcmodsrepo/
 /dev-template-reference/
 /ProjectE Gambling/
 saves/
+logs/
+/run-server/
+release/
+neoforge/
 crash-reports/
 *.log
 *.tmp

@@ -15,7 +15,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 final class GamblingNetwork {
     static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5, SLOTS = 6, LOTTERY = 7;
     static final int CASH_OUT = 15, MINE_REVEAL = 8, MINE_CASH_OUT = 9, SLOTS_NEXT = 10, SLOTS_ACK = 11, MINE_RANDOM = 12;
-    static final int LOTTERY_SCRATCH = 13, LOTTERY_AUTO = 14, LOTTERY_REBUY = 16, SLOTS_QUOTE = 17;
+    static final int LOTTERY_SCRATCH = 13, LOTTERY_AUTO = 14, LOTTERY_REBUY = 16, SLOTS_QUOTE = 17, CLOSE_GUI = 18;
     static final int HISTORY_PER_GAME = 100;
     static final int HISTORY_LIMIT = LOTTERY * HISTORY_PER_GAME;
     static final int EMC_DECIMAL_LENGTH = 32767;
@@ -24,7 +24,7 @@ final class GamblingNetwork {
     }
 
     static final UUID EMPTY = PacketDefaults.NO_ROUND;
-    private static final String PROTOCOL = "21";
+    private static final String PROTOCOL = "22";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ProjectEGambling.ID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -189,6 +189,10 @@ final class GamblingNetwork {
         }
     }
 
+    record Access(boolean projectE, boolean publicCommand) {
+        static Access current() { return new Access(GamblingConfig.PROJECTE_UI.get(), GamblingConfig.PUBLIC_GUI.get()); }
+    }
+
     static void register() {
         CHANNEL.messageBuilder(Request.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(Request::write).decoder(Request::read)
@@ -198,6 +202,15 @@ final class GamblingNetwork {
                 .encoder(State::write).decoder(State::read)
                 .consumerMainThread((state, context) -> GamblingClient.receive(state))
                 .add();
+        CHANNEL.messageBuilder(Access.class, 2, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((access, buf) -> buf.writeBoolean(access.projectE()).writeBoolean(access.publicCommand()))
+                .decoder(buf -> new Access(buf.readBoolean(), buf.readBoolean()))
+                .consumerMainThread((access, context) -> GamblingClient.receiveAccess(access))
+                .add();
+    }
+
+    static void syncAccess(ServerPlayer player, Access access) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), access);
     }
 
     static void request(Request request) { CHANNEL.sendToServer(request); }

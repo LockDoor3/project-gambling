@@ -13,7 +13,29 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = ProjectEGambling.ID, value = Dist.CLIENT)
 public final class GamblingClient {
+    private static boolean projectE = true;
+
+    static void receiveAccess(GamblingNetwork.Access access) {
+        boolean changed = projectE != access.projectE();
+        projectE = access.projectE();
+        Minecraft client = Minecraft.getInstance();
+        if (changed && client.screen instanceof GUITransmutation screen) {
+            screen.resize(client, screen.width, screen.height);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        projectE = true;
+    }
+
     static void receive(GamblingNetwork.State state) {
+        if (state.menu() < -1 && state.status().equals("open_gui")) {
+            var screen = new GamblingScreen(state.menu());
+            Minecraft.getInstance().setScreen(screen);
+            screen.accept(state);
+            return;
+        }
         if (Minecraft.getInstance().screen instanceof GamblingScreen screen) screen.accept(state);
     }
 
@@ -24,7 +46,7 @@ public final class GamblingClient {
 
     @SubscribeEvent
     public static void addGamblingButton(ScreenEvent.Init.Post event) {
-        if (!(event.getScreen() instanceof GUITransmutation parent)) return;
+        if (!projectE || !(event.getScreen() instanceof GUITransmutation parent)) return;
         Component label = Component.translatable("gambling.open");
         int width = Minecraft.getInstance().font.width(label) + 14;
         int x = Math.min(parent.width - width - 2, parent.getGuiLeft() + parent.getXSize() - width);

@@ -28,7 +28,7 @@ final class SlotsView {
     private Dialog dialog;
     private long buyPressedAt;
     private long quotedWager;
-    private boolean repeatPurchase, quoteSent, quoteReady, submitting;
+    private boolean repeatPurchase, quoteSent, quoteReady, submitting, paidControls = true;
     private String purchaseError = "";
     private final SlotsLinePreview linePreview = new SlotsLinePreview();
     private int dialogScroll, dialogScrollMax;
@@ -102,6 +102,18 @@ final class SlotsView {
     boolean modal(long now) { return dialog != null || summary(now); }
     long delay(long now) { return Math.max(0, end - now); }
     void stopPaid() { autoRemaining = 0; }
+
+    void paidControls(boolean enabled) {
+        paidControls = enabled;
+        if (!enabled) {
+            stopPaid();
+            if (dialog != null && dialog != Dialog.PAYTABLE) close();
+        }
+    }
+
+    private boolean mayRepeat() {
+        return paidControls && SlotsPurchase.repeatOffer(state) > 0;
+    }
     void stop() { stopPaid(); continuing = false; }
     void leave() { stop(); dialog = null; nextEffect = frames.size(); winUntil = 0; }
     void open(Dialog next) {
@@ -289,8 +301,8 @@ final class SlotsView {
         try {
             for (int col = 0; col < COLS; col++) {
                 int columnX = Math.round(originX + col * cw);
-                if (col % 2 == 1) g.fill(columnX, y + 4, Math.round(columnX + cw), y + h - 4,
-                        mix(p.inset(), p.border, .10f));
+                if (col % 2 == 1) g.fill(columnX, y + 4, Math.round(p.flat() ? originX + (col + 1) * cw : columnX + cw), y + h - 4,
+                        mix(p.inset(), p.border, p.flat() ? .15f : .10f));
                 if (col != 0) g.vLine(columnX, y + 4, y + h - 5, p.border);
             }
             int shade = mix(p.inset(), p.shadow(), p.flat() ? .17f : .45f);
@@ -870,11 +882,11 @@ final class SlotsView {
                 centered(g,font,GamblingScreen.format(shown) + " EMC",x+w/2,y+66,w-18,1.65f,p.text);
                 centered(g,font,ratio(total,state.getLong("wager")),x+w/2,y+91,w-18,1.2f,color);
                 if (completed >= BONUS) {
-                    int top = y + 106, bottom = y + h - (SlotsPurchase.repeatOffer(state) > 0 ? 56 : 33);
+                    int top = y + 106, bottom = y + h - (mayRepeat() ? 56 : 33);
                     if (bottom - top >= 28) drawSummaryItem(g, x + w / 2f, (top + bottom) / 2f,
                             (bottom - top) / 2f - 3, completed == SUPER, now);
                 }
-                if (SlotsPurchase.repeatOffer(state) > 0)
+                if (mayRepeat())
                     tile(g, font, x + 12, y + h - 53, w - 24, 20, LotteryView.t("buy_again"), false);
                 tile(g,font,x+12,y+h-30,w-24,20,t("continue"),true);
                 return;
@@ -1049,7 +1061,7 @@ final class SlotsView {
 
     private DialogBounds bounds(Font font, int width, int height, boolean summary, long wager) {
         int w = Math.min(!summary && (dialog == Dialog.BUY || dialog == Dialog.PAYTABLE && tab == 1) ? 422 : 296, width - 18);
-        int h = summary && SlotsPurchase.repeatOffer(state) > 0 ? 230 : 206;
+        int h = summary && mayRepeat() ? 230 : 206;
         if (!summary) {
             h = switch (dialog) {
                 case AUTO -> 164;
@@ -1251,7 +1263,7 @@ final class SlotsView {
         int x = bounds.x(), y = bounds.y(), w = bounds.w(), h = bounds.h();
         if (summary) {
             if (canSend && hit(mx, my, x + 12, y + h - 30, w - 24, 20)) send.accept(-1);
-            else if (canSend && hit(mx, my, x + 12, y + h - 53, w - 24, 20)) repeat();
+            else if (canSend && mayRepeat() && hit(mx, my, x + 12, y + h - 53, w - 24, 20)) repeat();
             return true;
         }
         if (submitting) return true;

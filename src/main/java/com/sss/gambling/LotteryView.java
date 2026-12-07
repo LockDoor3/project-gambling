@@ -101,10 +101,10 @@ final class LotteryView {
         dialog = next;
     }
 
-    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum) {
+    void drawDialog(GuiGraphics g, Font font, int width, int height, int mx, int my, long now, long minimum, boolean mayBuy) {
         CompoundTag item = viewed == null ? ticket : viewed;
         panels.dialog(this, g, font, width, height, mx, my, now, dialog,
-            dialog == Dialog.HISTORY || dialog == Dialog.RESULT ? LotteryState.type(item) : type(), item, repeatPending, repeatError, minimum);
+            dialog == Dialog.HISTORY || dialog == Dialog.RESULT ? LotteryState.type(item) : type(), item, repeatPending, repeatError, minimum, mayBuy);
     }
 
     void clickDialog(int width, int height, double mx, double my, Runnable repeat) {
@@ -514,8 +514,10 @@ final class LotteryView {
             Box b = GamblingCards.cell(area, 3, 1, 4, i);
             int tone = i == 1 ? p.accent : colors[i];
             if (i == 1 && !low()) GamblingShapes.softGlow(g, b.x(), b.y(), b.w(), b.h(), 6, tone, 2.8f, 2, .55f);
-            GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 6,
-                mix(p.border, tone, i == 1 ? .55f : .23f), mix(p.inset(), tone, i == 1 ? .15f : .07f));
+            int edge = mix(p.border, tone, i == 1 ? .55f : p.flat() ? .34f : .23f);
+            int surface = p.flat() ? mix(p.panel, tone, i == 1 ? .17f : i == 2 ? .11f : .05f)
+                    : mix(p.inset(), tone, i == 1 ? .15f : .07f);
+            GamblingShapes.outline(g, b.x(), b.y(), b.w(), b.h(), 6, edge, surface);
             GamblingCards.text(g, font, headers[i], b.center(), b.y() + (i == 1 ? 21 : 5), b.w() - 7, .85f, p.secondaryText());
             GamblingCards.text(g, font, Component.literal(values[i]), b.center(), b.y() + (i == 1 ? 5 : 17),
                 b.w() - 7, i == 1 ? 1.45f : 1.12f, colors[i]);

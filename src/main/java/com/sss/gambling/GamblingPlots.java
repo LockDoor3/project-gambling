@@ -8,6 +8,7 @@ import static com.sss.gambling.GamblingMesh.*;
 import static com.sss.gambling.GamblingTheme.*;
 
 final class GamblingPlots {
+    static final int DIAL_MARKS = 32;
     private static final int SPECTRUM_STOPS = 4;
     private static final double[] STROKE_RADII = {0, 1.65, 2.2, 2.7, 3.4, 4.3, 5.4, 6.8, 8.5};
 
@@ -21,7 +22,7 @@ final class GamblingPlots {
         int segments = GamblingVisualLayout.dialSegments((r + 4.35) * pixelsPerUnit);
         DoubleToIntFunction active = phase -> spectrum(theme, phase);
         GamblingMesh.draw(g, mesh -> {
-            mesh.arc(x, y, 0, inner, 0, 1, 0, segments, phase -> theme.inset());
+            mesh.arc(x, y, 0, inner, 0, 1, 0, segments, phase -> theme.dialFace());
             wheelBand(mesh, x, y, inner, r, start, chance, feather, segments, theme.card, active);
             wheelBand(mesh, x, y, r + 3.1, r + 4.35, start, chance, feather, segments, theme.dialEdge(), active);
             if (glow > 0) {
@@ -34,8 +35,8 @@ final class GamblingPlots {
                 }
                 mesh.arc(x, y, r + 3.1, r + 4.35, 0, 1, feather, segments, phase -> alpha(flash, (int) (255 * glow)));
             }
-            for (int i = 0; i < 32; i++) {
-                double turn = i / 32.0;
+            for (int i = 0; i < DIAL_MARKS; i++) {
+                double turn = i / (double) DIAL_MARKS;
                 double length = i % 8 == 0 ? 2.2 : 1.05;
                 double spread = i % 8 == 0 ? 0.0016 : 0.001;
                 int ink = theme.dialTick(i % 8 == 0);
@@ -97,6 +98,7 @@ final class GamblingPlots {
         double tipX = x + width * end, tipY = curveY(baseline, height, ceiling, end);
         float tipBlend = continuation(end, cashout, width);
         int tipColor = mix(color, neutral, tipBlend);
+        int fillAlpha = palette().flat() ? 146 : 115;
         GamblingMesh.draw(g, mesh -> {
             var previous = new CurvePoint(x, baseline, -height * log / ((ceiling - 1) * width));
             int previousColor = color;
