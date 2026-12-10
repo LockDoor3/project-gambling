@@ -8,7 +8,7 @@
 | --- | --- |
 | Minecraft | 1.20.1 |
 | Java | 17 |
-| Loader | [Forge 47.4.28 or later in 47.x][forge] |
+| Loader | [Forge 47.4.0 or later in 47.x][forge] |
 | ProjectE | [PE1.0.1][projecte] |
 | Project Gambling | `ProjectGambling-1.0.4-1.20.1.jar` |
 

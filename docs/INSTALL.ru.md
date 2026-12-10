@@ -8,7 +8,7 @@
 | --- | --- |
 | Minecraft | 1.20.1 |
 | Java | 17 |
-| Загрузчик | [Forge 47.4.28 или новее в ветке 47.x][forge] |
+| Загрузчик | [Forge 47.4.0 или новее в ветке 47.x][forge] |
 | ProjectE | [PE1.0.1][projecte] |
 | Project Gambling | `ProjectGambling-1.0.4-1.20.1.jar` |
 

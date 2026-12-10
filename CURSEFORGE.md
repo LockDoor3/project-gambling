@@ -10,6 +10,7 @@
 | Forge file | `ProjectGambling-1.0.4-1.20.1.jar` |
 | Release type | Release |
 | Mod version | 1.0.4 for Minecraft 1.20.1 |
+| Minimum loader | Forge 47.4.0 (47.x) |
 | Source license | MIT |
 | Required dependency | ProjectE |
 | Author | SSS_Loc |

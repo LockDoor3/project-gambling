@@ -15,7 +15,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-1.20.1-4D7C36?style=flat-square" alt="Minecraft 1.20.1">
-  <img src="https://img.shields.io/badge/Forge-47.4.28%2B-E09542?style=flat-square" alt="Forge от 47.4.28 в ветке 47.x">
+  <img src="https://img.shields.io/badge/Forge-47.4.0%2B-E09542?style=flat-square" alt="Forge от 47.4.0 в ветке 47.x">
   <img src="https://img.shields.io/badge/Java-17-C55530?style=flat-square" alt="Java 17">
   <img src="https://img.shields.io/badge/Release-1.0.4-8652C7?style=flat-square" alt="Версия 1.0.4">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-238357?style=flat-square" alt="Лицензия MIT"></a>
