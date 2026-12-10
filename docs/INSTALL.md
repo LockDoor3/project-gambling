@@ -8,7 +8,7 @@
 | --- | --- |
 | Minecraft | 1.21.1 |
 | Java | 21 |
-| Loader | NeoForge 21.1.209 or later in 21.1.x |
+| Loader | NeoForge 21.1.119 or later in 21.1.x |
 | ProjectE | [PE1.1.0][projecte-neo] |
 | Project Gambling | `ProjectGambling-1.0.4-1.21.1.jar` |
 

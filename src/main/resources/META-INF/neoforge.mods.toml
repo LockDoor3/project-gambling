@@ -13,7 +13,7 @@ description='''A ProjectE addon introducing EMC-based gambling minigames.'''
 [[dependencies.projecte_gambling]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.209,21.2)"
+versionRange="[${neoVersion},21.2)"
 ordering="NONE"
 side="BOTH"
 

@@ -8,7 +8,7 @@
 | --- | --- |
 | Minecraft | 1.21.1 |
 | Java | 21 |
-| Загрузчик | NeoForge 21.1.209 или новее в ветке 21.1 |
+| Загрузчик | NeoForge 21.1.119 или новее в ветке 21.1 |
 | ProjectE | [PE1.1.0][projecte-neo] |
 | Project Gambling | `ProjectGambling-1.0.4-1.21.1.jar` |
 

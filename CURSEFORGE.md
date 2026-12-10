@@ -10,6 +10,7 @@
 | NeoForge file | `ProjectGambling-1.0.4-1.21.1.jar` |
 | Release type | Release |
 | Mod version | 1.0.4 for Minecraft 1.21.1 |
+| Minimum loader | NeoForge 21.1.119 (21.1.x) |
 | Source license | MIT |
 | Required dependency | ProjectE |
 | Author | SSS_Loc |
