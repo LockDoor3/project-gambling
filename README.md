@@ -17,13 +17,13 @@
   <img src="https://img.shields.io/badge/Minecraft-1.20.1-4D7C36?style=flat-square" alt="Minecraft 1.20.1">
   <img src="https://img.shields.io/badge/Forge-47.4.0%2B-E09542?style=flat-square" alt="Forge 47.4.0 or later in the 47.x series">
   <img src="https://img.shields.io/badge/Java-17-C55530?style=flat-square" alt="Java 17">
-  <img src="https://img.shields.io/badge/Release-1.0.4-8652C7?style=flat-square" alt="Release 1.0.4">
+  <img src="https://img.shields.io/badge/Release-1.0.5-8652C7?style=flat-square" alt="Release 1.0.5">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-238357?style=flat-square" alt="MIT License"></a>
 </p>
 
 ## Quick start
 
-This branch builds **Project Gambling 1.0.4** for **Minecraft 1.20.1** and **Forge**. Minecraft 1.21.1 has a [separate branch](https://github.com/LockDoor3/ProjectE-Gambling/tree/NeoForge_1.21.1).
+This branch builds **Project Gambling 1.0.5** for **Minecraft 1.20.1** and **Forge**. Minecraft 1.21.1 has a [separate branch](https://github.com/LockDoor3/ProjectE-Gambling/tree/NeoForge_1.21.1).
 
 1. Download [Project Gambling on CurseForge][curseforge] and [ProjectE PE1.0.1][projecte].
 2. Put both JARs in the `mods/` folder of a **Minecraft 1.20.1** profile with **Forge** and **Java 17**.
@@ -33,7 +33,7 @@ See the [installation guide](docs/INSTALL.md) for singleplayer, dedicated server
 
 > All wagers and payouts use in-game EMC only.
 
-## Seven ways to play
+## Eight ways to play
 
 | Game | How it works |
 | --- | --- |
@@ -44,10 +44,11 @@ See the [installation guide](docs/INSTALL.md) for singleplayer, dedicated server
 | **Cases** | Choose one of three difficulties and open a case for an EMC payout. See the [eight drops and their probabilities](docs/CASES.md). |
 | **Slots** | Six reels, 51 paylines, cascades, Sticky Wilds, and Bonus and Super Bonus rounds. Bonus Buy offers confirmed purchases and lets you repeat a paid bonus from its result screen. See the [Slots guide](docs/SLOTS.md). |
 | **Lottery** | Scratch Lucky Scratch for matching items, or reveal five cells in Treasure Map and apply the Heart of the Sea and TNT effects. Unfinished tickets can be resumed. See the [Lottery guide](docs/LOTTERY.md). |
+| **Plinko** | Choose 8–16 rows and drop one ball or confirm 100 balls for the price of 99. [Rules and payout tables](docs/PLINKO.md). |
 
 ## History, settings, and languages
 
-- **History and statistics** — review up to 100 rounds per game and up to 700 across all seven games. Lifetime statistics include total wagered, total paid out, net result, and win rate. Completed Lottery tickets can be opened from history.
+- **History and statistics** — review up to 100 rounds per game and up to 800 across all eight games. Lifetime statistics include total wagered, total paid out, net result, and win rate. Completed Lottery tickets and Plinko results can be opened from history.
 - **EMC shortcuts** — combine K, M, B and T in any order. For example, `1kk` = `1m`, and `1km` = `1b`. Cyrillic suffixes and decimal input are supported.
 - **Interface settings** — choose one of five themes, a graphics preset, and a standard or fullscreen layout. Adjust spin durations and sound volume. Cases spin sounds can be turned off separately. Choose the interface language in Minecraft.
 

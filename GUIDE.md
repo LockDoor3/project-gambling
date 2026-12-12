@@ -15,11 +15,11 @@ See the [installation guide](docs/INSTALL.md) for downloads, client and dedicate
 - **Upgrader.** Enter a wager and target payout or use the 1.5×, 2×, 5×, or 10× target presets. The colored dial shows the chance and its rating. The win chance is RTP × wager ÷ target payout. The minimum is 1%, and the absolute maximum is 100× the wager.
 - **Minesweeper.** Choose between 1 and 24 mines on a 5×5 board. Safe tiles animate when revealed. Hitting a mine reveals all mine positions. The center of the cash-out button shows the current multiplier. Growth slows above 50×, and the highest possible multiplier stays below 300×. The slowdown lowers the expected return for deep runs. Finding every safe tile pays out automatically.
 
-Gambling uses your ProjectE EMC balance and saves statistics and up to 100 recent results per game. Closing Gambling keeps Crash and Minesweeper rounds active while the Transmutation screen remains open. Leaving Transmutation or disconnecting settles the active round as a loss. After an unplanned restart, the server refunds unsettled Crash and Mines wagers that were saved in player data. Slots rounds and Lottery tickets retain their stored progress.
+Gambling uses your ProjectE EMC balance and saves statistics and up to 100 recent results per game. Closing Gambling keeps Crash and Minesweeper rounds active while the Transmutation screen remains open. Leaving Transmutation or disconnecting settles the active round as a loss. After an unplanned restart, the server refunds unsettled Crash and Mines wagers that were saved in player data. Slots rounds and Lottery tickets retain their stored progress. Prepaid Plinko drops settle from saved player data.
 
 Statistics show total wagered, total paid out, net result, completed rounds, wins, and win rate. For saves from earlier versions, wager and payout totals are recovered from the retained history and marked if older rounds could not be included.
 
-The compact history is game-specific. Select its history button to show that game's last 100 rounds, or use History in the sidebar to see up to 700 rounds across all seven games, newest first. Lifetime statistics include rounds that have aged out of history. A settled round is revealed locally once its animation ends. Upgrader records that predate chance tracking are available in the full list.
+The compact history is game-specific. Select its history button to show that game's last 100 rounds, or use History in the sidebar to see up to 800 rounds across all eight games, newest first. Lifetime statistics include rounds that have aged out of history. A settled round is revealed locally once its animation ends. Upgrader records that predate chance tracking are available in the full list.
 
 Statistics can be filtered by game. Per-game totals include all new rounds and any older rounds retained at the time of the upgrade. The interface marks partial totals when earlier round records were already unavailable.
 
@@ -41,9 +41,13 @@ See the [Slots guide](docs/SLOTS.md) for paytables, paylines, bonus offers, and 
 
 See the [Lottery guide](docs/LOTTERY.md) for Lucky Scratch, Treasure Map, payouts, and saved tickets.
 
+## Plinko
+
+See the [Plinko guide](docs/PLINKO.md) for all 36 payout tables, single drops, mass drops, and wager limits.
+
 ## Configuration
 
-Forge creates `serverconfig/projecte_gambling-server.toml` in each world folder. Defaults are 95% RTP, wagers from 100 to 10,000,000 EMC, a 50× Roulette payout cap, and a 100 ms bet cooldown. Crash has a 1,000× cap. The wager limits apply to the stake. Payouts scale with the stake and the game multiplier. Existing worlds keep their saved wager and Roulette limits and cooldowns. Each game can be disabled. Animation, local result sounds, and result volume preferences are saved in `config/projecte_gambling-client.toml`.
+Forge creates `serverconfig/projecte_gambling-server.toml` in each world folder. Defaults are 95% RTP, wagers from 100 to 1,000,000,000 EMC, a 50× Roulette payout cap, and a 100 ms bet cooldown. Crash has a 1,000× cap. The wager limits apply to the stake. Payouts scale with the stake and the game multiplier. Existing worlds keep their saved wager and Roulette limits and cooldowns. Each game can be disabled. A maximum of 0 removes the global cap. Plinko uses its own fixed payout tables and honors the server wager limits. Animation, local result sounds, and result volume preferences are saved in `config/projecte_gambling-client.toml`.
 
 Use `/projecte_gambling set maxlimit <amount>` or `/projecte_gambling set minlimit <amount>` to update and save the world's limits in-game. The commands require cheats in single-player or permission level 2 on a dedicated server.
 

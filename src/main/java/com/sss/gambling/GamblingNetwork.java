@@ -13,18 +13,18 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 final class GamblingNetwork {
-    static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5, SLOTS = 6, LOTTERY = 7;
+    static final int STATUS = 0, CRASH = 1, ROULETTE = 2, UPGRADER = 3, MINES = 4, CASES = 5, SLOTS = 6, LOTTERY = 7, PLINKO = 8;
     static final int CASH_OUT = 15, MINE_REVEAL = 8, MINE_CASH_OUT = 9, SLOTS_NEXT = 10, SLOTS_ACK = 11, MINE_RANDOM = 12;
-    static final int LOTTERY_SCRATCH = 13, LOTTERY_AUTO = 14, LOTTERY_REBUY = 16, SLOTS_QUOTE = 17, CLOSE_GUI = 18;
+    static final int LOTTERY_SCRATCH = 13, LOTTERY_AUTO = 14, LOTTERY_REBUY = 16, SLOTS_QUOTE = 17, CLOSE_GUI = 18, PLINKO_DROP = 19, PLINKO_MASS = 20;
     static final int HISTORY_PER_GAME = 100;
-    static final int HISTORY_LIMIT = LOTTERY * HISTORY_PER_GAME;
+    static final int HISTORY_LIMIT = PLINKO * HISTORY_PER_GAME;
     static final int EMC_DECIMAL_LENGTH = 32767;
     private static final class PacketDefaults {
         private static final UUID NO_ROUND = new UUID(0, 0);
     }
 
     static final UUID EMPTY = PacketDefaults.NO_ROUND;
-    private static final String PROTOCOL = "22";
+    private static final String PROTOCOL = "23";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ProjectEGambling.ID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -142,7 +142,14 @@ final class GamblingNetwork {
     record State(int menu, UUID token, String balance, Limits limits, int crashTime,
                  int cap, long wager, String status, long played, long wins, String net,
                  String turnover, String paid, boolean partialTotals, List<Result> history, MineBoard mines,
-                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady, CompoundTag slots, CompoundTag lottery) {
+                 List<Totals> gameTotals, CasesStatistics casesStats, boolean betReady, CompoundTag slots, CompoundTag lottery, CompoundTag plinko) {
+        State(int menu, UUID token, String balance, Limits limits, int crashTime, int cap, long wager,
+              String status, long played, long wins, String net, String turnover, String paid, boolean partialTotals,
+              List<Result> history, MineBoard mines, List<Totals> gameTotals, CasesStatistics casesStats,
+              boolean betReady, CompoundTag slots, CompoundTag lottery) {
+            this(menu, token, balance, limits, crashTime, cap, wager, status, played, wins, net, turnover, paid,
+                    partialTotals, history, mines, gameTotals, casesStats, betReady, slots, lottery, new CompoundTag());
+        }
         void write(FriendlyByteBuf b) {
             b.writeInt(menu);
             b.writeUUID(token).writeUtf(balance, EMC_DECIMAL_LENGTH);
@@ -158,10 +165,12 @@ final class GamblingNetwork {
             b.writeLong(mines.wager()).writeLong(mines.payout()).writeBoolean(mines.active());
             b.writeUUID(mines.roundId());
             gameTotals.forEach(total -> total.write(b));
+            for (int i = gameTotals.size(); i <= PLINKO; i++) new Totals("0", "0", "0", 0, 0, 0, false).write(b);
             casesStats.write(b);
             b.writeBoolean(betReady);
             b.writeNbt(slots);
             b.writeNbt(lottery);
+            b.writeNbt(plinko);
         }
 
         static State read(FriendlyByteBuf b) {
@@ -182,10 +191,10 @@ final class GamblingNetwork {
             for (int i = 0; i < count; i++) history.add(Result.read(b));
             MineBoard mines = new MineBoard(b.readUnsignedByte(), b.readInt(), b.readByte(), b.readInt(),
                     b.readLong(), b.readLong(), b.readBoolean(), b.readUUID());
-            List<Totals> totals = new ArrayList<>(LOTTERY + 1);
-            for (int i = 0; i <= LOTTERY; i++) totals.add(Totals.read(b));
+            List<Totals> totals = new ArrayList<>(PLINKO + 1);
+            for (int i = 0; i <= PLINKO; i++) totals.add(Totals.read(b));
             return new State(menu, token, balance, limits, crash, cap, wager, status, played, wins, net,
-                    turnover, paid, partial, history, mines, totals, CasesStatistics.read(b), b.readBoolean(), b.readNbt(), b.readNbt());
+                    turnover, paid, partial, history, mines, totals, CasesStatistics.read(b), b.readBoolean(), b.readNbt(), b.readNbt(), b.readNbt());
         }
     }
 

@@ -10,6 +10,11 @@ public final class GamblingRulesTest {
     private static final long LARGE_LEGACY_MINES_PAYOUT = 5_200_300_000_000_000_000L;
 
     public static void main(String[] args) {
+        PlinkoTest.verify();
+        if (args.length != 0 && args[0].equals("--plinko")) {
+            checkReleaseCompatibility();
+            return;
+        }
         checkDevelopmentUpdate();
         if (args.length != 0 && args[0].equals("--development-update")) {
             GamblingPaletteTest.verify();
@@ -287,7 +292,7 @@ public final class GamblingRulesTest {
         lotteryPacket.put("active", LotteryState.publicTicket(ticket));
         var state = new GamblingNetwork.State(4, id, huge, limits, -1, 0, 0, "result", 12, 6, "0",
                 huge, huge, false, java.util.List.of(result, minesLoss, caseResult, oldCrash, settledCrash), board,
-                java.util.Collections.nCopies(GamblingNetwork.LOTTERY + 1, total), caseStats, false, new net.minecraft.nbt.CompoundTag(), lotteryPacket);
+                java.util.Collections.nCopies(GamblingNetwork.PLINKO + 1, total), caseStats, false, new net.minecraft.nbt.CompoundTag(), lotteryPacket);
         var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         try {
             state.write(buffer);

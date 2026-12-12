@@ -28,8 +28,8 @@ import net.minecraftforge.fml.loading.FMLPaths;
 
 @Mod.EventBusSubscriber(modid = ProjectEGambling.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class GamblingConfigScreen extends Screen {
-    private static final String[] GAMES = {"crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery"};
-    private static final int ROW = 25, CONTENT = 15 * ROW, TOP = 45;
+    private static final String[] GAMES = {"crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery", "plinko"};
+    private static final int ROW = 25, CONTENT = 16 * ROW, TOP = 45;
     private final Screen parent;
     private final IntegratedServer server;
     private final Path template;
@@ -127,8 +127,8 @@ public final class GamblingConfigScreen extends Screen {
             toggle.setTooltip(Tooltip.create(label(i < GAMES.length ? "toggle_hint" : i == GAMES.length
                     ? "projecte_hint" : "public_hint")));
         }
-        limitField(12, false);
-        limitField(13, true);
+        limitField(13, false);
+        limitField(14, true);
         validate();
     }
 
@@ -234,13 +234,13 @@ public final class GamblingConfigScreen extends Screen {
         g.drawCenteredString(font, font.plainSubstrByWidth(scope.getString(), width - 16), width / 2, 24, 0xcacaca);
         if (!remote && !loading) {
             heading(g, 0, "games");
-            heading(g, 8, "access");
-            heading(g, 11, "wagers");
-            if (rowVisible(12)) g.drawString(font, font.plainSubstrByWidth(label("minimum").getString(),
-                    contentWidth / 3 - 3), left, rowY(12) + 6, 0xffffff);
-            if (rowVisible(13)) g.drawString(font, font.plainSubstrByWidth(label("maximum").getString(),
+            heading(g, 9, "access");
+            heading(g, 12, "wagers");
+            if (rowVisible(13)) g.drawString(font, font.plainSubstrByWidth(label("minimum").getString(),
                     contentWidth / 3 - 3), left, rowY(13) + 6, 0xffffff);
-            if (rowVisible(14)) g.drawString(font, label("unlimited"), left, rowY(14), 0xcacaca);
+            if (rowVisible(14)) g.drawString(font, font.plainSubstrByWidth(label("maximum").getString(),
+                    contentWidth / 3 - 3), left, rowY(14) + 6, 0xffffff);
+            if (rowVisible(15)) g.drawString(font, label("unlimited"), left, rowY(15), 0xcacaca);
             int visible = bottom() - TOP;
             if (visible > 0 && visible < CONTENT) {
                 int thumb = Math.max(8, visible * visible / CONTENT);

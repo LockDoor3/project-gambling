@@ -37,7 +37,7 @@ final class GamblingScreen extends Screen {
     private static final String[] UPGRADE_GRADES = {"very_low", "low", "medium", "high", "very_high"};
     private static final int ROULETTE_POCKETS = 37;
     private static final int[] CRASH_GRID_STEPS = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250};
-    private static final String[] SECTIONS = {"home", "crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery", "history", "stats", "settings"};
+    private static final String[] SECTIONS = {"home", "crash", "roulette", "upgrader", "mines", "cases", "slots", "lottery", "plinko", "history", "stats", "settings"};
     private static final String[] CHOICES = {"even", "odd", "zero", "dozen.first", "dozen.second", "dozen.third"};
     private static final int[] UPGRADE_PRESETS = {15, 20, 50, 100};
     private static final int[] CHANCES = {30, 50, 70}, AUTO_PRESETS = {120, 150, 200, 500, 1000};
@@ -45,7 +45,7 @@ final class GamblingScreen extends Screen {
     private static final String[] MINE_SPEEDS = {"slow", "normal", "fast"};
     private static final int ACTION_HEIGHT = 24, ACTION_INSET = 6;
     private static final int RANDOM_TILE_HEIGHT = 22;
-    private static final int HISTORY = 8, STATS = 9, SETTINGS = 10;
+    private static final int HISTORY = 9, STATS = 10, SETTINGS = 11;
     private final GUITransmutation parent;
     private final int menuId;
     private final long opened = Util.getMillis();
@@ -91,7 +91,7 @@ final class GamblingScreen extends Screen {
     private int mineOpenSpeed = 1;
     private long mineVisualReadyAt;
     private BetAmountControl betAmount;
-    private final GamblingButton[] filters = new GamblingButton[LOTTERY + 1];
+    private final GamblingButton[] filters = new GamblingButton[PLINKO + 1];
     private final GamblingButton[] chanceButtons = new GamblingButton[CHANCES.length];
     private final GamblingButton[] upgradeButtons = new GamblingButton[UPGRADE_PRESETS.length];
     private final GamblingButton[] rouletteChoices = new GamblingButton[CHOICES.length];
@@ -106,6 +106,13 @@ final class GamblingScreen extends Screen {
     private final LotteryPanels lotteryStats = new LotteryPanels();
     private GamblingButton lotteryAuto, lotteryType, lotteryPaytable;
     private int lotteryStatsTab, lotteryHistoryTab;
+    private final PlinkoView plinko = new PlinkoView();
+    private RowsSlider plinkoSlider;
+    private GamblingButton plinkoPrevious, plinkoNext, plinkoMass;
+    private EditBox plinkoPurchase;
+    private String plinkoWagerText = "";
+    private int purchaseRows, purchaseDifficulty;
+
     private String lotteryWagerText = "1000";
     private long lotterySent;
     private GamblingButton slotsAutoButton, slotsBuyButton, slotsSpeed;
@@ -122,7 +129,7 @@ final class GamblingScreen extends Screen {
     private boolean caseDrops, caseWasLocked, crashPlaybackWasLocked, crashSkipButton;
     private int previousSection;
     private int historyFilter;
-    private int statsFilter, casesStatsTab, casesStatsScroll, casesStatsMaxScroll;
+    private int statsFilter, casesStatsTab, detailsStatsScroll, detailsStatsMaxScroll;
     private int settingsScroll, settingsExtent, themeHeading, casesQualityHeading;
     private int settingsBaseWidth, settingsBaseExtent, themeOffset, qualityOffset;
     private final List<SettingRow> settingsRows = new ArrayList<>();
@@ -296,9 +303,11 @@ final class GamblingScreen extends Screen {
     private void rebuild() {
         if (wager != null) {
             if (lotteryType != null) lotteryWagerText = wager.getValue();
+            else if (plinkoSlider != null) plinkoWagerText = wager.getValue();
             else wagerText = wager.getValue();
         }
         lotteryType = null;
+        plinkoSlider = null;
         if (target != null) targetText = target.getValue();
         if (autoField != null) autoDraft = autoField.getValue();
         wager = target = null;
@@ -335,7 +344,7 @@ final class GamblingScreen extends Screen {
             var grid = homeGrid();
             int count = Integer.bitCount(displayedGames), cellIndex = 0;
             var information = new ArrayList<GamblingButton>(count);
-            for (int game = CRASH; game <= LOTTERY; game++) {
+            for (int game = CRASH; game <= PLINKO; game++) {
                 if (!homeGameVisible(game)) continue;
                 int index = game;
                 var cell = GamblingCards.homeCell(grid, count, cellIndex++);
@@ -365,7 +374,12 @@ final class GamblingScreen extends Screen {
             historySlider = addRenderableWidget(new HistorySlider(body + bodyWidth - 16, historyTop(), historyRows() * HISTORY_ROW - 3));
             historySlider.sync();
         }
-        if (section < CRASH || section > LOTTERY) return;
+        if (section < CRASH || section > PLINKO) return;
+        if (section == PLINKO) {
+            buildPlinko();
+            updatePlay();
+            return;
+        }
         if (section == LOTTERY) {
             buildLottery();
             updatePlay();
@@ -514,16 +528,16 @@ final class GamblingScreen extends Screen {
     private int upgradeChanceY() { return Math.min(y + 140 + upgradeCardHeight(), actionY() - 2 * upgradeRowHeight() - 5); }
 
     private void buildFilters() {
-        int bw = (bodyWidth - 16 - LOTTERY * 2) / (LOTTERY + 1);
+        int bw = (bodyWidth - 16 - PLINKO * 2) / (PLINKO + 1);
         boolean stats = section == STATS;
-        for (int game = 0; game <= LOTTERY; game++) {
+        for (int game = 0; game <= PLINKO; game++) {
             int index = game;
             var name = t(game == 0 ? "history.all" : SECTIONS[game]);
             var filter = raisedButton(body + 8 + game * (bw + 2), y + 58, bw, 19, name, () -> {
                 if (!stats) openHistory(index);
                 else if (statsFilter != index) {
                     statsFilter = index;
-                    casesStatsScroll = 0;
+                    detailsStatsScroll = 0;
                     if (index == SLOTS) { slotsStats.best = false; slotsStats.reset(); }
                     rebuild();
                 }
@@ -540,7 +554,7 @@ final class GamblingScreen extends Screen {
                 var name = t(tabs[i]);
                 var button = raisedButton(body + 8 + left, y + 81, right - left - 2, 17, name, () -> {
                     casesStatsTab = tab;
-                    casesStatsScroll = 0;
+                    detailsStatsScroll = 0;
                     rebuild();
                 });
                 button.selected(casesStatsTab == i);
@@ -1039,6 +1053,288 @@ final class GamblingScreen extends Screen {
         return new GamblingCards.Box(left, top, crashControlsX() - left - 6, bottom - top);
     }
 
+    private int plinkoRows() {
+        var lock = plinko.lock();
+        return lock == null ? GamblingConfig.PLINKO_ROWS.get() : lock.getInt("rows");
+    }
+
+    private int plinkoDifficulty() {
+        var lock = plinko.lock();
+        return lock == null ? GamblingConfig.PLINKO_DIFFICULTY.get() : lock.getInt("difficulty");
+    }
+
+    private long plinkoLimit(int rows, int difficulty, boolean mass) {
+        return state == null ? 0 : PlinkoRules.maximumStake(state.limits().max(), balanceTo,
+                PlinkoState.reserved(state.plinko()), rows, difficulty, mass);
+    }
+
+    private boolean plinkoReady() {
+        long now = Util.getMillis();
+        return state != null && state.betReady() && state.limits().allows(PLINKO) && sent == 0 && closing == 0
+                && !mineBoard().active() && !slotsView.active() && !lottery.active() && !running()
+                && roundReveal.pending() == null && !casesView.locked(now) && !slotsView.locked(now) && !crashPlaying(now);
+    }
+
+    private void buildPlinko() {
+        int left = crashControlsX() + 7, room = body + bodyWidth - 15 - left;
+        var lock = plinko.lock();
+        betAmount = new BetAmountControl(left, y + 70, room, 16, lock == null ? plinkoWagerText : Long.toString(lock.getLong("stake")));
+        plinkoSlider = addRenderableWidget(new RowsSlider(left, y + 110, room));
+        plinkoPrevious = raisedButton(left, y + 131, 18, 19, Component.literal("‹"), () -> changePlinkoDifficulty(-1));
+        plinkoNext = raisedButton(left + room - 18, y + 131, 18, 19, Component.literal("›"), () -> changePlinkoDifficulty(1));
+        plinkoMass = new GamblingButton(left, actionY() - 29, room, 26, PlinkoView.t("mass"), false,
+                b -> openPlinkoPurchase(number(wager), plinkoRows(), plinkoDifficulty())) {
+            @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+                var p = palette();
+                int fill = mix(p.card, PlinkoView.CORAL, active ? (isHoveredOrFocused() ? .54f : .37f) : .15f);
+                GamblingShapes.rect(g, getX(), getY() + 3, width, height - 3, 5, mix(p.raisedDepth(), fill, .32f));
+                GamblingShapes.outline(g, getX(), getY(), width, height - 3, 5, mix(p.border, PlinkoView.CORAL, .46f), fill);
+                GamblingCards.text(g, font, getMessage(), getX() + width / 2, getY() + 3, width - 5, 1, p.text);
+                GamblingCards.text(g, font, PlinkoView.t("cost_99"), getX() + width / 2, getY() + 13, width - 5, .82f, p.secondaryText());
+            }
+        };
+        addRenderableWidget(plinkoMass);
+        play = button(left, actionY(), room, ACTION_HEIGHT, PlinkoView.t("launch"), true,
+                () -> sendPlinko(false, number(wager), plinkoRows(), plinkoDifficulty()));
+        play.fitLabel();
+        raisedButton(body + 8, bottom - 19, 39, 19, Component.literal("↶"), () -> openHistory(PLINKO))
+                .setTooltip(Tooltip.create(t("history")));
+    }
+
+    private final class RowsSlider extends AbstractSliderButton {
+        RowsSlider(int left, int top, int room) {
+            super(left, top, room, 18, Component.empty(), (plinkoRows() - PlinkoRules.MIN_ROWS)
+                    / (double) (PlinkoRules.MAX_ROWS - PlinkoRules.MIN_ROWS));
+            updateMessage();
+        }
+
+        @Override protected void updateMessage() { setMessage(PlinkoView.t("rows", plinkoRows())); }
+
+        @Override protected void applyValue() {
+            if (stakeLocked()) return;
+            GamblingConfig.PLINKO_ROWS.set(PlinkoRules.MIN_ROWS
+                    + (int) Math.round(value * (PlinkoRules.MAX_ROWS - PlinkoRules.MIN_ROWS)));
+            GamblingConfig.CLIENT_SPEC.save();
+            updatePlay();
+        }
+
+        @Override public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+            renderCountSlider(g, getX(), getY(), width, height, getMessage(),
+                    (plinkoRows() - PlinkoRules.MIN_ROWS) / (double) (PlinkoRules.MAX_ROWS - PlinkoRules.MIN_ROWS), active);
+        }
+    }
+
+    private void renderCountSlider(GuiGraphics g, int left, int top, int room, int height,
+                                   Component caption, double value, boolean active) {
+        var p = palette();
+        panel(g, left, top, room, height, p.card);
+        int trackX = left + 8, trackY = top + height - 6, trackWidth = room - 16;
+        int end = trackX + (int) Math.round(trackWidth * value);
+        g.fill(trackX, trackY, trackX + trackWidth, trackY + 2, p.background);
+        g.fill(trackX, trackY, end, trackY + 2, p.motionFill());
+        panel(g, end - 3, trackY - 2, 7, 6, active ? p.accent : p.secondaryText());
+        GamblingCards.text(g, font, caption, left + room / 2, top + 2, room - 4, 1, p.text);
+    }
+
+    private void changePlinkoDifficulty(int step) {
+        if (stakeLocked()) return;
+        int last = plinkoDifficulty(), next = last + step;
+        if (!PlinkoRules.valid(plinkoRows(), next)) return;
+        plinko.changeDifficulty(last, Util.getMillis());
+        GamblingConfig.PLINKO_DIFFICULTY.set(next);
+        GamblingConfig.CLIENT_SPEC.save();
+        updatePlay();
+    }
+
+    private void updatePlinko(long now, boolean locked) {
+        long stake = number(wager);
+        play.active = plinkoReady() && plinko.canDrop(now) && stake >= minimumWager() && stake <= panelWagerLimit();
+        plinkoMass.active = !locked && plinkoReady() && plinkoLimit(plinkoRows(), plinkoDifficulty(), true) >= minimumWager();
+        plinkoSlider.active = !locked;
+        plinkoSlider.updateMessage();
+        plinkoPrevious.active = !locked && plinkoDifficulty() > 0;
+        plinkoNext.active = !locked && plinkoDifficulty() + 1 < PlinkoRules.DIFFICULTIES;
+    }
+
+    private void sendPlinko(boolean mass, long stake, int rows, int difficulty) {
+        long now = Util.getMillis();
+        if (!plinkoReady() || !plinko.canDrop(now) || mass && plinko.busy(now) || minecraft.getConnection() == null
+                || stake < minimumWager() || stake > plinkoLimit(rows, difficulty, mass)) return;
+        sent = now;
+        message = "";
+        GamblingNetwork.request(new Request(mass ? PLINKO_MASS : PLINKO_DROP, menuId, state.token(), stake, 0,
+                rows * PlinkoRules.DIFFICULTIES + difficulty));
+        updatePlay();
+    }
+
+    private void drawPlinko(GuiGraphics g, int mx, int my, long now) {
+        int left = body + 8, right = crashControlsX(), top = y + 58, room = body + bodyWidth - 15 - right - 7;
+        insetPanel(g, right, top, room + 14, bottom - top, palette().background);
+        draw(g, t("stake").getString(), right + 7, top + 2, palette().text, room);
+        plinko.drawDifficulty(g, font, new GamblingCards.Box(right + 28, y + 131, room - 42, 19), plinkoDifficulty(), now);
+        plinko.recent(g, font, new GamblingCards.Box(left, top, 39, bottom - top - 22), now);
+        var field = new GamblingCards.Box(left + 44, top, right - left - 49, bottom - top);
+        plinko.draw(g, font, field, visiblePlinkoBounds(field), plinkoRows(), plinkoDifficulty(), number(wager),
+                plinkoPurchase == null && plinko.summary() == null ? mx : -1, my, now);
+        long stake = number(wager);
+        if (state != null && !stakeLocked() && !wager.getValue().isBlank() && (stake < minimumWager() || stake > panelWagerLimit())) {
+            var reason = stake < minimumWager() ? PlinkoView.t("minimum", format(minimumWager()))
+                    : PlinkoView.t("maximum", format(panelWagerLimit()));
+            int reasonY = actionY() - 29 >= y + 164 ? y + 153 : y + 46;
+            GamblingCards.text(g, font, reason, right + 7 + room / 2, reasonY, room, .9f, palette().loss());
+        }
+    }
+
+    private GamblingCards.Box visiblePlinkoBounds(GamblingCards.Box box) {
+        if (!compactViewport()) return box;
+        int left = Math.max(box.x(), layout.x()), top = Math.max(box.y(), layout.y());
+        int right = Math.min(box.x() + box.w(), layout.x() + layout.width());
+        int lower = Math.min(box.y() + box.h(), layout.y() + layout.height());
+        return new GamblingCards.Box(left, top, Math.max(0, right - left), Math.max(0, lower - top));
+    }
+
+    private GamblingCards.Box plinkoDialog() {
+        if (plinkoPurchase == null && section == PLINKO)
+            return new GamblingCards.Box(crashControlsX(), y + 58, body + bodyWidth - 8 - crashControlsX(), bottom - y - 58);
+        return plinkoDialogForPurchase();
+    }
+
+    private void openPlinkoPurchase(long stake, int rows, int difficulty) {
+        if (!plinkoReady() || plinko.busy(Util.getMillis())) return;
+        purchaseRows = rows;
+        purchaseDifficulty = difficulty;
+        var box = plinkoDialogForPurchase();
+        message = "";
+        plinkoPurchase = new EditBox(font, box.x() + 13, box.y() + box.h() - 72, box.w() - 26, 10, t("stake"));
+        plinkoPurchase.setBordered(false);
+        plinkoPurchase.setMaxLength(64);
+        plinkoPurchase.setFilter(GamblingRules::acceptsEmcInput);
+        plinkoPurchase.setValue(stake > 0 ? Long.toString(stake) : "");
+        plinkoPurchase.setFocused(false);
+        plinkoPurchase.setResponder(value -> { if (sent == 0) message = ""; });
+        setFocused(null);
+        plinko.closeSummary();
+    }
+
+    private GamblingCards.Box plinkoDialogForPurchase() {
+        int room = Math.min(256, width - 20), tall = Math.min(218, height - 16);
+        return new GamblingCards.Box((width - room) / 2, (height - tall) / 2, room, tall);
+    }
+
+    private GamblingCards.Box plinkoConfirm(GamblingCards.Box box, boolean right) {
+        int room = (box.w() - 19) / 2;
+        return new GamblingCards.Box(box.x() + 7 + (right ? room + 5 : 0), box.y() + box.h() - 25, room, 19);
+    }
+
+    private GamblingCards.Box plinkoQuick(GamblingCards.Box box, int mode) {
+        return GamblingCards.cell(new GamblingCards.Box(box.x() + 7, box.y() + box.h() - 60, box.w() - 14, 14), 3, 1, 3, mode);
+    }
+
+    private void plinkoDialogButton(GuiGraphics g, GamblingCards.Box box, Component label, int mx, int my, boolean active) {
+        var p = palette();
+        int fill = active ? mix(p.card, PlinkoView.CORAL, box.contains(mx, my) ? .65f : .36f) : p.disabled();
+        GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h(), 5, p.border, fill);
+        GamblingCards.text(g, font, label, box.center(), box.y() + (box.h() - 8) / 2, box.w() - 3, 1, active ? p.text : p.secondaryText());
+    }
+
+    private void drawPlinkoDialog(GuiGraphics g, int mx, int my, float partial, long now) {
+        var p = palette();
+        var box = plinkoDialog();
+        int left = box.x() + 7, room = box.w() - 14, center = box.center(), floor = box.y() + box.h();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 670);
+        boolean buying = plinkoPurchase != null;
+        if (buying || section == HISTORY) g.fill(0, 0, width, height, 0xb0000000);
+        GamblingShapes.outline(g, box.x(), box.y(), box.w(), box.h(), 8, mix(p.border, PlinkoView.CORAL, .65f), p.panel);
+        if (buying) {
+            GamblingCards.text(g, font, PlinkoView.t("mass"), center, box.y() + 9, room, 1.15f, p.text);
+            GamblingCards.text(g, font, PlinkoView.t("mass_description"), center, floor - 103, room, .9f, p.secondaryText());
+            PlinkoView.demo(g, new GamblingCards.Box(left, box.y() + 23, room, Math.max(20, box.h() - 133)), now, purchaseDifficulty);
+            GamblingCards.text(g, font, t("stake"), center, floor - 89, room, .85f, p.text);
+            plinkoPurchase.setX(left + 6);
+            plinkoPurchase.setY(floor - 72);
+            GamblingShapes.outline(g, left, floor - 77, room, 16, 5, plinkoPurchase.isFocused() ? p.accent : p.inputBorder(), p.input);
+            plinkoPurchase.setTextColor(p.text);
+            plinkoPurchase.render(g, mx, my, partial);
+            for (int i = 0; i < 3; i++)
+                plinkoDialogButton(g, plinkoQuick(box, i), i == 2 ? t("max") : Component.literal(i == 0 ? "½" : "2×"), mx, my, sent == 0);
+            long stake = number(plinkoPurchase), limit = plinkoLimit(purchaseRows, purchaseDifficulty, true);
+            boolean valid = state != null && stake >= minimumWager() && stake <= limit;
+            var cost = BigInteger.valueOf(stake).multiply(BigInteger.valueOf(PlinkoRules.MASS_COST));
+            var label = valid ? PlinkoView.t("cost", format(cost)) : state != null && stake < minimumWager()
+                    ? PlinkoView.t("minimum", format(minimumWager())) : PlinkoView.t("maximum", format(limit));
+            if (!message.isEmpty()) label = t("status." + message);
+            GamblingCards.text(g, font, label, center, floor - 40, room, 1, valid && message.isEmpty() ? p.text : p.loss());
+            plinkoDialogButton(g, plinkoConfirm(box, false), Component.translatable("gui.cancel"), mx, my, sent == 0);
+            plinkoDialogButton(g, plinkoConfirm(box, true), Component.translatable("gui.yes"), mx, my, valid && plinkoReady());
+        } else {
+            var round = plinko.summary();
+            long paid = round.getLong("payout"), cost = round.getLong("cost"), net = paid - cost;
+            boolean mass = PlinkoState.mass(round);
+            GamblingCards.text(g, font, PlinkoView.t(mass ? "mass" : "launch"), center, box.y() + 7, room, 1, p.text);
+            GamblingCards.text(g, font, t("cases.payout_label"), center, box.y() + 21, room, .85f, p.secondaryText());
+            GamblingCards.text(g, font, Component.literal(format(paid) + " EMC"), center, box.y() + 33, room, 1.45f, p.text);
+            GamblingCards.text(g, font, PlinkoView.t("cost", format(cost)), center, box.y() + 50, room, .9f, p.secondaryText());
+            GamblingCards.text(g, font, Component.literal(signed(BigInteger.valueOf(net)) + " EMC  ·  " + PlinkoView.ratio(paid, cost)),
+                    center, box.y() + 62, room, 1, net > 0 ? p.winText() : net < 0 ? p.loss() : p.text);
+            GamblingCards.text(g, font, PlinkoView.t("ball_count", round.getIntArray("paths").length), center, box.y() + 74, room, .85f, p.secondaryText());
+            plinkoDialogButton(g, plinkoConfirm(box, false), Component.translatable("gui.done"), mx, my, true);
+            if (mass) plinkoDialogButton(g, plinkoConfirm(box, true), PlinkoView.t("repeat"), mx, my, plinkoReady() && !plinko.busy(now));
+            var bounds = section == HISTORY ? box : visiblePlinkoBounds(box);
+            plinko.distribution(g, font, new GamblingCards.Box(left, box.y() + 86, room, Math.max(24, box.h() - 115)),
+                    bounds, round, bounds.contains(mx, my) ? mx : -1, my, now);
+        }
+        g.pose().popPose();
+    }
+
+    private void clickPlinkoDialog(double mx, double my) {
+        var box = plinkoDialog();
+        if (plinkoPurchase == null) {
+            if (plinkoConfirm(box, false).contains(mx, my)) plinko.closeSummary();
+            else if (plinkoConfirm(box, true).contains(mx, my) && PlinkoState.mass(plinko.summary())) {
+                var round = plinko.summary();
+                if (section == HISTORY) select(PLINKO);
+                if (section == PLINKO) openPlinkoPurchase(round.getLong("stake"), round.getInt("rows"), round.getInt("difficulty"));
+            }
+            return;
+        }
+        if (sent != 0) return;
+        if (plinkoConfirm(box, false).contains(mx, my)) { plinkoPurchase = null; return; }
+        if (plinkoConfirm(box, true).contains(mx, my)) {
+            sendPlinko(true, number(plinkoPurchase), purchaseRows, purchaseDifficulty);
+            return;
+        }
+        for (int i = 0; i < 3; i++) {
+            if (!plinkoQuick(box, i).contains(mx, my)) continue;
+            long max = plinkoLimit(purchaseRows, purchaseDifficulty, true), stake = number(plinkoPurchase);
+            if (state != null && max >= minimumWager()) {
+                long next = i == 0 ? Math.min(max, stake / 2) : i == 2 || stake > max / 2 ? max : stake * 2;
+                plinkoPurchase.setValue(Long.toString(Math.max(minimumWager(), next)));
+                message = "";
+            }
+            return;
+        }
+        plinkoPurchase.setFocused(plinkoPurchase.mouseClicked(mx, my, 0));
+    }
+
+    private void drawPlinkoStats(GuiGraphics g, int left, int top, int room, int mx, int my) {
+        int columns = room >= 320 ? 3 : 2;
+        int rows = 12 / columns;
+        int available = bottom - top;
+        int cardHeight = Math.max(32, Math.min(54, (available - 30 - rows * 6) / (rows + 1)));
+        int content = (rows + 1) * cardHeight + rows * 6 + 30;
+        detailsStatsMaxScroll = Math.max(0, content - available);
+        detailsStatsScroll = Math.min(detailsStatsScroll, detailsStatsMaxScroll);
+        int usable = room - (detailsStatsMaxScroll > 0 ? 8 : 0);
+        g.enableScissor(left, top, left + usable, bottom);
+        try {
+            drawStatistics(g, left, top - detailsStatsScroll, usable, mx, my >= top && my < bottom ? my : -1,
+                    columns, cardHeight);
+        } finally {
+            g.disableScissor();
+        }
+        drawStatsScrollbar(g, left + room - 5, top, bottom, content);
+    }
     private void buildLottery() {
         int left = crashControlsX() + 7, room = body + bodyWidth - 15 - left;
         betAmount = new BetAmountControl(left, y + 70, room, 18, lottery.active() ? Long.toString(lottery.price()) : lotteryWagerText);
@@ -1177,7 +1473,8 @@ final class GamblingScreen extends Screen {
         int paid = (running() ? gameBit(CRASH) : 0)
                 | (mineBoard().active() ? gameBit(MINES) : 0)
                 | (slotsView.active() ? gameBit(SLOTS) : 0)
-                | (lottery.active() ? gameBit(LOTTERY) : 0);
+                | (lottery.active() ? gameBit(LOTTERY) : 0)
+                | (plinko.busy(now) || section == PLINKO && plinko.summary() != null ? gameBit(PLINKO) : 0);
         int visible = enabled | paid, continuation = paid & ~enabled;
         boolean changed = visible != displayedGames || continuation != displayedContinuation;
         displayedGames = visible;
@@ -1186,7 +1483,7 @@ final class GamblingScreen extends Screen {
         if (homeInfoGame != 0 && !homeGameVisible(homeInfoGame)) homeInfoGame = 0;
         if (changed) {
             int previousY = navigation[section].getY();
-            for (int i = CRASH; i <= LOTTERY; i++) {
+            for (int i = CRASH; i <= PLINKO; i++) {
                 navigation[i].visible = homeGameVisible(i);
                 navigation[i].setY(navigationY(i));
             }
@@ -1194,7 +1491,7 @@ final class GamblingScreen extends Screen {
             if (!Float.isNaN(navIndicatorY)) navIndicatorY += shift;
             navIndicatorFrom += shift;
         }
-        if (section >= CRASH && section <= LOTTERY && !homeGameVisible(section)
+        if (section >= CRASH && section <= PLINKO && !homeGameVisible(section)
                 && sent == 0 && roundReveal.pending() == null && !crashPlaying(now)
                 && (section != SLOTS || !slotsView.locked(now) && !slotsView.modal(now))
                 && (section != LOTTERY || !lottery.busy(now))) {
@@ -1205,10 +1502,11 @@ final class GamblingScreen extends Screen {
     }
 
     private void select(int index) {
-        if (section == index || index >= CRASH && index <= LOTTERY && !homeGameVisible(index)) return;
+        if (section == index || index >= CRASH && index <= PLINKO && !homeGameVisible(index)) return;
         homeInfoGame = 0;
         homeTarget = 0;
         if (section == LOTTERY) lottery.leave();
+        if (section == PLINKO || section == HISTORY) plinko.leave();
         if (section == SLOTS) {
             slotsView.leave();
             stopCaseSpinSound();
@@ -1219,6 +1517,7 @@ final class GamblingScreen extends Screen {
         previousSection = section;
         navIndicatorFrom = Float.isNaN(navIndicatorY) ? navigation[section].getY() : navIndicatorY;
         section = index;
+        if (section == PLINKO && state != null) plinko.accept(state.plinko(), received, true);
         scroll = 0;
         changed = Util.getMillis();
         rebuild();
@@ -1235,6 +1534,7 @@ final class GamblingScreen extends Screen {
 
     private long panelWagerLimit() {
         if (state == null) return 0;
+        if (section == PLINKO) return plinkoLimit(plinkoRows(), plinkoDifficulty(), false);
         return GamblingWagers.maximum(state.limits(), section, wagerChoice(), balanceTo);
     }
 
@@ -1253,7 +1553,7 @@ final class GamblingScreen extends Screen {
     }
 
     private boolean stakeLocked() {
-        return section == LOTTERY && lottery.active() || running() || mineBoard().active() || sent != 0 || roundReveal.pending() != null
+        return section == PLINKO && plinko.busy(Util.getMillis()) || section == LOTTERY && lottery.active() || running() || mineBoard().active() || sent != 0 || roundReveal.pending() != null
                 || slotsView.active() || slotsView.locked(Util.getMillis())
                 || casesView.locked(Util.getMillis()) || crashPlaying(Util.getMillis());
     }
@@ -1425,14 +1725,18 @@ final class GamblingScreen extends Screen {
         long now = Util.getMillis();
         State previous = state;
         if (previous != null && incoming.played() < previous.played()) return;
-        boolean lotteryReply = !incoming.status().equals("ready");
+        boolean backgroundPlinko = incoming.status().equals("plinko_result");
+        plinko.accept(incoming.plinko(), now, section == PLINKO && closing == 0);
+        int plinkoWin = plinko.takeBigWin();
+        if (plinkoWin > 0) bigWinParticles.start(now, plinkoWin);
+        boolean lotteryReply = !incoming.status().equals("ready") && !backgroundPlinko;
         if (lotteryReply) lotterySent = 0;
         lottery.accept(incoming.lottery(), incoming.status(), section == LOTTERY && closing == 0, now);
         boolean slotsAction = incoming.status().equals("slots_rolled") || incoming.status().equals("slots_bought");
-        if (section == SLOTS && sent != 0 && !slotsAction && !List.of("ready", "slots_ack", "slots_quote").contains(incoming.status()))
+        if (section == SLOTS && sent != 0 && !slotsAction && !backgroundPlinko && !List.of("ready", "slots_ack", "slots_quote").contains(incoming.status()))
             slotsView.stop();
         slotsView.accept(incoming.slots(), section == SLOTS && slotsAction, now);
-        if (section == SLOTS) slotsView.purchaseReply(incoming.status());
+        if (section == SLOTS && !backgroundPlinko) slotsView.purchaseReply(incoming.status());
         if (incoming.crashTime() >= 0 && (previous == null || previous.crashTime() < 0)) {
             crashPlayback = null;
             crashFrame = 0;
@@ -1446,18 +1750,20 @@ final class GamblingScreen extends Screen {
                 rouletteOutcome = previousSpin.detail();
                 rouletteCard = previousSpin;
             }
-        } else if (latest != null && latest.game() != LOTTERY && roundReveal.pending() == null
+        } else if (latest != null && latest.game() != LOTTERY && latest.game() != PLINKO && roundReveal.pending() == null
                 && (previous.history().isEmpty() || !latest.id().equals(previous.history().get(0).id()))) {
             stageResult(latest, now);
         }
-        if (!incoming.status().equals("ready")) {
+        if (!incoming.status().equals("ready") && !backgroundPlinko) {
             sent = 0;
-            message = List.of("wait", "open_gui").contains(incoming.status()) ? "" : incoming.status();
+            message = List.of("wait", "open_gui", "plinko_started").contains(incoming.status()) ? "" : incoming.status();
             if (rouletteHiddenAt != 0 && !spinning(now) && roundReveal.pending() == null
                     && !List.of("result", "running", "slots_rolled", "slots_bought", "slots_ack",
                 "lottery_bought", "lottery_scratch", "lottery_result").contains(message)) rouletteHiddenAt = 0;
         }
-        boolean rejected = !List.of("ready", "running", "result").contains(incoming.status());
+        if (incoming.status().equals("plinko_started")) plinkoPurchase = null;
+        if (section == PLINKO && plinko.lock() != null && wager != null) wager.setValue(Long.toString(plinko.lock().getLong("stake")));
+        boolean rejected = !backgroundPlinko && !List.of("ready", "running", "result").contains(incoming.status());
         mineAuto.confirm(incoming.mines().active(), incoming.mines().revealed(), rejected, now);
         state = incoming;
         if (section == LOTTERY && wager != null && lottery.active() && number(wager) != lottery.price()) {
@@ -1619,6 +1925,7 @@ final class GamblingScreen extends Screen {
         long now = Util.getMillis();
         if (betAmount != null) betAmount.refresh(locked);
         if (animationSpeed != null) animationSpeed.active = !locked;
+        if (section == PLINKO) { updatePlinko(now, locked); return; }
         if (section == LOTTERY) {
             boolean available = state != null && state.betReady() && sent == 0 && !locked && !lottery.busy(now)
                 && state.limits().allows(LOTTERY) && closing == 0;
@@ -1775,6 +2082,10 @@ final class GamblingScreen extends Screen {
         updateGameAvailability(now);
         tickMineAuto(now);
         tickLottery(now);
+        if (section == PLINKO) {
+            if (plinkoPurchase != null) plinkoPurchase.tick();
+            updatePlay();
+        }
         if (section == SLOTS && closing == 0) {
             slotsView.tick(now);
             if (slotsView.wantsQuote() && state != null && state.limits().allows(SLOTS) && state.betReady() && sent == 0
@@ -1886,6 +2197,11 @@ final class GamblingScreen extends Screen {
         if (homeInfoGame != 0) {
             flushOverlay(g);
             drawHomeInformation(g, mx, my);
+            return;
+        }
+        if (plinkoPurchase != null || plinko.summary() != null && (section == PLINKO || section == HISTORY)) {
+            flushOverlay(g);
+            drawPlinkoDialog(g, mx, my, partial, now);
             return;
         }
         if (caseDrops) {
@@ -2125,6 +2441,8 @@ final class GamblingScreen extends Screen {
             Component progressTip = slotsView.progressTooltip(right + 7, progressY, progressWidth, mx, my);
             if (progressTip != null) setTooltipForNextRenderPass(font.split(progressTip, Math.min(220, width - 16)),
                     DefaultTooltipPositioner.INSTANCE, false);
+        } else if (section == PLINKO) {
+            drawPlinko(g, mx, my, now);
         } else if (section == LOTTERY) {
             int right = crashControlsX(), cardTop = top + 14;
             insetPanel(g, right, cardTop, left + room - right, bottom - cardTop, palette().background);
@@ -2144,12 +2462,13 @@ final class GamblingScreen extends Screen {
         } else if (section == STATS && visible != null) {
             if (statsFilter == CASES) drawCasesStatistics(g, left, top + 59, room, mx, my);
             else if (statsFilter == SLOTS) drawSlotsStats(g, left, room, mx, my);
+            else if (statsFilter == PLINKO) drawPlinkoStats(g, left, top + 39, room, mx, my);
             else if (statsFilter == LOTTERY) lotteryStats.statistics(g, font, visible.lottery().getCompound("stats"),
                 lotteryStatsTab, new GamblingCards.Box(left, y + 102, room, bottom - y - 102));
             else drawStatistics(g, left, top + 39, room, mx, my);
         }
 
-        if (section < CRASH || section > LOTTERY) return;
+        if (section < CRASH || section > PLINKO) return;
         int footer = y + 24;
         if (state == null) {
             draw(g, t("connecting").getString(), left, footer + 1, palette().secondaryText(), room);
@@ -2176,10 +2495,13 @@ final class GamblingScreen extends Screen {
         if (list.isEmpty()) draw(g, t(historyFilter == 0 ? "empty" : "history.empty.game").getString(), left, y, palette().secondaryText(), room);
         for (int i = offset; i < Math.min(list.size(), offset + rows); i++) {
             Result r = list.get(i);
+            var plinkoRound = r.game() == PLINKO ? PlinkoState.find(PlinkoState.history(visible.plinko()), r.id()) : null;
             String detail = switch (r.game()) {
                 case CRASH -> r.detail() < 0 ? "—" : multiple(r.detail());
                 case ROULETTE -> "#" + r.detail();
                 case SLOTS -> multiple(r.detail());
+                case PLINKO -> PlinkoView.t("history_detail", r.detail() >> 2, PlinkoView.difficulty(r.detail() & 3)).getString()
+                        + " · " + PlinkoView.ratio(r.payout(), r.wager());
                 case LOTTERY -> LotteryView.name(LotteryRules.Type.fromId(r.detail())).getString();
                 case MINES -> RoundHistoryBar.minesLabel(r) + "  ·  " + t("mines.safe", r.detail()).getString();
                 case CASES -> {
@@ -2191,10 +2513,11 @@ final class GamblingScreen extends Screen {
             };
             long delta = r.payout() - r.wager();
             int row = y + HISTORY_ROW * (i - offset);
-            boolean openTicket = r.game() == LOTTERY && mx >= left && mx < left + room && my >= row && my < row + HISTORY_ROW - 3;
+            boolean openTicket = (r.game() == LOTTERY || plinkoRound != null) && mx >= left && mx < left + room && my >= row && my < row + HISTORY_ROW - 3;
             insetPanel(g, left, row, room, HISTORY_ROW - 3, openTicket ? palette().hover
                 : i % 2 == 0 ? palette().background : palette().card);
-            if (openTicket) setTooltipForNextRenderPass(font.split(LotteryView.t("history_view"), Math.min(160, width - 16)),
+            if (openTicket) setTooltipForNextRenderPass(font.split(plinkoRound == null ? LotteryView.t("history_view")
+                : PlinkoView.t("ball_count", plinkoRound.getIntArray("paths").length), Math.min(160, width - 16)),
                 DefaultTooltipPositioner.INSTANCE, false);
             String change = signed(BigInteger.valueOf(delta)) + " EMC";
             int changeWidth = Math.min(room / 2, font.width(change));
@@ -2360,6 +2683,7 @@ final class GamblingScreen extends Screen {
             case CASES -> t("home.rules.cases", CasesRules.Difficulty.ALL.size(), CasesRules.ITEM_COUNT,
                     CasesRules.Difficulty.HARD.drops.get(CasesRules.SUPREME).multiplier() / 100);
             case SLOTS -> t("home.rules.slots", SlotsRules.MAX_WIN);
+            case PLINKO -> t("home.rules.plinko");
             case LOTTERY -> t("home.rules.lottery", LotteryRules.Type.LUCKY.maximum, LotteryRules.Type.TREASURE.maximum);
             default -> Component.empty();
         };
@@ -2371,6 +2695,7 @@ final class GamblingScreen extends Screen {
             homeInfoScroll = Math.max(0, homeInfoScroll - (int) Math.signum(amount) * 18);
             return true;
         }
+        if (plinkoPurchase != null || plinko.summary() != null) return true;
         if (lottery.modal()) { lottery.scrollDialog(amount); return true; }
         if (caseDrops) return true;
         if (section == SLOTS && slotsView.modal(Util.getMillis())) {
@@ -2400,9 +2725,9 @@ final class GamblingScreen extends Screen {
             lotteryStats.scroll(amount);
             return true;
         }
-        if (section == STATS && statsFilter == CASES && mx >= body && mx < body + bodyWidth
-                && my >= y + 103 && my < bottom) {
-            casesStatsScroll = Math.max(0, Math.min(casesStatsMaxScroll, casesStatsScroll - (int) Math.signum(amount) * 24));
+        if (section == STATS && (statsFilter == CASES || statsFilter == PLINKO) && mx >= body && mx < body + bodyWidth
+                && my >= y + (statsFilter == PLINKO ? 83 : 103) && my < bottom) {
+            detailsStatsScroll = Math.max(0, Math.min(detailsStatsMaxScroll, detailsStatsScroll - (int) Math.signum(amount) * 24));
             return true;
         }
         return super.mouseScrolled(mx, my, amount);
@@ -2676,10 +3001,10 @@ final class GamblingScreen extends Screen {
             case 2 -> 3 * 52;
             default -> ((9 + columns - 1) / columns) * 44 + 30;
         };
-        casesStatsMaxScroll = Math.max(0, content - (limit - top));
-        casesStatsScroll = Math.min(casesStatsScroll, casesStatsMaxScroll);
-        int contentY = top - casesStatsScroll;
-        int usable = room - (casesStatsMaxScroll > 0 ? 8 : 0);
+        detailsStatsMaxScroll = Math.max(0, content - (limit - top));
+        detailsStatsScroll = Math.min(detailsStatsScroll, detailsStatsMaxScroll);
+        int contentY = top - detailsStatsScroll;
+        int usable = room - (detailsStatsMaxScroll > 0 ? 8 : 0);
         g.enableScissor(x, top, x + usable, limit);
         try {
             if (casesStatsTab == 1) drawCasesRarities(g, x, contentY, usable, stats);
@@ -2688,16 +3013,18 @@ final class GamblingScreen extends Screen {
         } finally {
             g.disableScissor();
         }
-        if (casesStatsMaxScroll > 0) {
-            int track = limit - top;
-            int thumb = Math.max(8, track * track / content);
-            GamblingShapes.rect(g, x + room - 5, top, 4, track, 2, palette().inset());
-            GamblingShapes.rect(g, x + room - 5, top + (track - thumb) * casesStatsScroll / casesStatsMaxScroll,
-                    4, thumb, 2, palette().border);
-        }
+        drawStatsScrollbar(g, x + room - 5, top, limit, content);
         if (stats.partial()) draw(g, t("cases.stats.partial").getString(), x, limit + 3, palette().secondaryText(), room);
     }
 
+    private void drawStatsScrollbar(GuiGraphics g, int x, int top, int end, int content) {
+        if (detailsStatsMaxScroll == 0) return;
+        int track = end - top;
+        int thumb = Math.max(8, track * track / content);
+        GamblingShapes.rect(g, x, top, 4, track, 2, palette().inset());
+        GamblingShapes.rect(g, x, top + (track - thumb) * detailsStatsScroll / detailsStatsMaxScroll,
+                4, thumb, 2, palette().border);
+    }
     private void drawCasesRarities(GuiGraphics g, int x, int y, int width, CasesStatistics stats) {
         long total = Math.max(stats.rounds(), visible.gameTotals().get(CASES).rounds());
         int labelWidth = Math.min(92, width / 3), barWidth = width - labelWidth - 57;
@@ -2745,77 +3072,117 @@ final class GamblingScreen extends Screen {
         return EmcFormatter.format(amount, EmcFormatter.Mode.STATISTICS, decimalComma());
     }
 
+    private record StatCard(Component label, String icon, String value, BigInteger emc, boolean signed, int color) {
+        StatCard(Component label, String icon, String value, int color) {
+            this(label, icon, value, null, false, color);
+        }
+
+        StatCard(Component label, String icon, BigInteger amount, boolean signed, int color) {
+            this(label, icon, (signed && amount.signum() > 0 ? "+" : "") + format(amount) + " EMC", amount, signed, color);
+        }
+    }
+
     private void drawStatistics(GuiGraphics g, int x, int y, int width, int mx, int my) {
+        boolean cases = statsFilter == CASES;
+        int columns = width >= (cases ? 292 : 320) ? 3 : 2;
+        int rows = ((cases ? 9 : 6) + columns - 1) / columns;
+        boolean partial = visible.gameTotals().get(statsFilter).partial();
+        int cardHeight = cases ? 38 : Math.min(54, (h - 133 - (partial ? 13 : 0)) / rows);
+        drawStatistics(g, x, y, width, mx, my, columns, cardHeight);
+    }
+
+    private void drawStatistics(GuiGraphics g, int x, int y, int room, int mx, int my, int columns, int cardHeight) {
         Totals stats = visible.gameTotals().get(statsFilter);
         BigInteger turnover = new BigInteger(stats.turnover()), paid = new BigInteger(stats.paid()), net = new BigInteger(stats.net());
         double wins = stats.rounds() == 0 ? 0 : (double) stats.wins() / stats.rounds();
-        double losses = stats.rounds() == 0 ? 0 : (double) stats.losses() / stats.rounds();
-        var caseStats = visible.casesStats();
-        boolean cases = statsFilter == CASES;
-        String[] labels = {"stats.label.turnover", "stats.label.paid", "stats.label.net",
-                "stats.label.rounds", "stats.label.wins", "stats.label.rate",
-                "cases.stats.opened", "cases.stats.best", "cases.stats.biggest"};
-        String[] icons = {"↔", "↓", "±", "#", "+", "%", "#", "×", "↓"};
-        String[] values = {format(turnover) + " EMC", format(paid) + " EMC", signed(net) + " EMC",
-                format(stats.rounds()), format(stats.wins()), percent(wins), format(Math.max(stats.rounds(), caseStats.rounds())),
-                caseStats.rounds() == 0 ? "—" : CasesView.multiplier(caseStats.best()), format(caseStats.biggestPayout()) + " EMC"};
-        int[] colors = {palette().accent, palette().accent, net.signum() > 0 ? palette().winText()
-                : net.signum() < 0 ? palette().loss() : palette().text, palette().text, palette().winText(), palette().winText(),
-                palette().text, palette().accent, palette().accent};
-        int columns = width >= (cases ? 292 : 320) ? 3 : 2;
-        int gap = 6;
-        int cardWidth = (width - (columns - 1) * gap) / columns;
-        int cards = cases ? 9 : 6;
-        int rows = (cards + columns - 1) / columns;
-        int cardHeight = cases ? 38 : Math.min(54, (h - 133 - (stats.partial() ? 13 : 0)) / rows);
-        for (int i = 0; i < cards; i++) {
-            int left = x + i % columns * (cardWidth + gap);
-            int top = y + i / columns * (cardHeight + gap);
-            insetPanel(g, left, top, cardWidth, cardHeight, palette().background);
-            boolean roomy = cardHeight >= 40;
-            int labelY = top + (roomy ? 5 : 3);
-            GamblingTheme.drawText(g, font, icons[i], left + 6, labelY, colors[i]);
-            String name = t(labels[i]).getString();
-            if (cases) {
-                float labelScale = Math.min(1, (cardWidth - 22f) / Math.max(1, font.width(name)));
-                g.pose().pushPose();
-                try {
-                    g.pose().translate(left + 17, labelY, 0);
-                    g.pose().scale(labelScale, labelScale, 1);
-                    drawText(g, font, name, 0, 0, palette().secondaryText());
-                } finally {
-                    g.pose().popPose();
-                }
-            } else draw(g, name, left + 17, labelY, palette().secondaryText(), cardWidth - 22);
-            int offset = roomy ? 19 : 12;
-            float scale = roomy ? 1.5f : 1.05f;
-            String value = values[i];
-            if (i < 3 || i == 8) {
-                BigInteger amount = i == 0 ? turnover : i == 1 ? paid : i == 2 ? net : BigInteger.valueOf(caseStats.biggestPayout());
-                value = EmcFormatter.format(amount, EmcFormatter.Mode.STATISTICS, decimalComma());
-                if (i == 2 && amount.signum() > 0) value = "+" + value;
-                centered(g, "EMC", left + cardWidth / 2, top + (roomy ? 34 : 22),
-                        roomy ? .60f : .53f, cardWidth - 12, palette().secondaryText());
-            }
-            centered(g, value, left + cardWidth / 2, top + offset, scale, cardWidth - 12, colors[i]);
-            if (mx >= left && mx < left + cardWidth && my >= top && my < top + cardHeight) {
-                setTooltipForNextRenderPass(font.split(Component.literal(name + " · " + values[i]), Math.min(260, this.width - 16)),
-                        DefaultTooltipPositioner.INSTANCE, false);
-            }
+        var p = palette();
+        int netColor = net.signum() > 0 ? p.winText() : net.signum() < 0 ? p.loss() : p.text;
+        var cards = new ArrayList<>(List.of(
+                new StatCard(t("stats.label.turnover"), "↔", turnover, false, p.accent),
+                new StatCard(t("stats.label.paid"), "↓", paid, false, p.accent),
+                new StatCard(t("stats.label.net"), "±", net, true, netColor),
+                new StatCard(t("stats.label.rounds"), "#", format(stats.rounds()), p.text),
+                new StatCard(t("stats.label.wins"), "+", format(stats.wins()), p.winText()),
+                new StatCard(t("stats.label.rate"), "%", statsFilter == PLINKO && stats.rounds() == 0 ? "—" : percent(wins), p.winText())));
+        if (statsFilter == CASES) {
+            var cases = visible.casesStats();
+            cards.add(new StatCard(t("cases.stats.opened"), "#", format(Math.max(stats.rounds(), cases.rounds())), p.text));
+            cards.add(new StatCard(t("cases.stats.best"), "×", cases.rounds() == 0 ? "—" : CasesView.multiplier(cases.best()), p.accent));
+            cards.add(new StatCard(t("cases.stats.biggest"), "↓", BigInteger.valueOf(cases.biggestPayout()), false, p.accent));
         }
-
-        int barY = y + rows * (cardHeight + gap) + 1;
-        GamblingShapes.rect(g, x, barY, width, 8, 4, palette().card);
-        int winWidth = (int) Math.round(wins * width), loseWidth = (int) Math.round(losses * width);
-        statsSegment(g, x, barY, width, x, x + winWidth, palette().winBar());
-        statsSegment(g, x, barY, width, x + winWidth, Math.min(x + width, x + winWidth + loseWidth), palette().lossBar());
-        draw(g, t("wins", format(stats.wins())).getString(), x, barY + 13, palette().winText(), width / 2);
-        String lossesText = t("stats.losses", (stats.partial() && statsFilter == 0 ? "≥" : "") + format(stats.losses())).getString();
-        draw(g, lossesText, x + width / 2, barY + 13, palette().loss(), width - width / 2);
-        if (stats.partial() && !cases) draw(g, t(statsFilter == 0 ? "stats.partial.all" : "stats.partial.game").getString(),
-                x, barY + 25, palette().secondaryText(), width);
+        if (statsFilter == PLINKO) {
+            var plinkoStats = visible.plinko().getCompound("stats");
+            cards.add(new StatCard(PlinkoView.t("balls"), "#", format(plinkoStats.getLong("balls")), p.text));
+            cards.add(new StatCard(PlinkoView.t("single"), "•", format(plinkoStats.getLong("single")), p.text));
+            cards.add(new StatCard(PlinkoView.t("mass_rounds"), "+", format(plinkoStats.getLong("mass")), p.text));
+            cards.add(new StatCard(PlinkoView.t("best_ball"), "×", plinkoStats.getInt("bestBall") == 0 ? "—"
+                    : PlinkoView.ratio(plinkoStats.getInt("bestBall"), 10), p.accent));
+            cards.add(new StatCard(PlinkoView.t("best_mass"), "×", plinkoStats.getLong("bestCost") == 0 ? "—"
+                    : PlinkoView.ratio(plinkoStats.getLong("bestPaid"), plinkoStats.getLong("bestCost")), p.accent));
+            cards.add(new StatCard(PlinkoView.t("maximum_paid"), "↓", BigInteger.valueOf(plinkoStats.getLong("max")), false, p.accent));
+        }
+        int gap = 6, cardWidth = (room - (columns - 1) * gap) / columns;
+        for (int i = 0; i < cards.size(); i++) {
+            var box = new GamblingCards.Box(x + i % columns * (cardWidth + gap), y + i / columns * (cardHeight + gap),
+                    cardWidth, cardHeight);
+            drawStatCard(g, box, cards.get(i), mx, my, statsFilter == CASES || statsFilter == PLINKO);
+        }
+        int barY = y + ((cards.size() + columns - 1) / columns) * (cardHeight + gap) + 1;
+        drawWinLossBar(g, x, barY, room, stats, wins);
+        if (statsFilter == PLINKO) {
+            String rtp = turnover.signum() == 0 ? "—" : new BigDecimal(paid.multiply(BigInteger.valueOf(100)))
+                    .divide(new BigDecimal(turnover), 2, java.math.RoundingMode.HALF_UP).toPlainString() + "%";
+            drawStatCard(g, new GamblingCards.Box(x, barY + 29, room, cardHeight),
+                    new StatCard(t("lottery.personal_rtp"), "%", rtp, p.accent), mx, my, true);
+        } else if (stats.partial() && statsFilter != CASES) {
+            draw(g, t(statsFilter == 0 ? "stats.partial.all" : "stats.partial.game").getString(),
+                    x, barY + 25, p.secondaryText(), room);
+        }
     }
 
+    private void drawStatCard(GuiGraphics g, GamblingCards.Box box, StatCard card, int mx, int my, boolean fitLabel) {
+        var p = palette();
+        insetPanel(g, box.x(), box.y(), box.w(), box.h(), p.background);
+        boolean roomy = box.h() >= 40;
+        int labelY = box.y() + (roomy ? 5 : 3);
+        drawText(g, font, card.icon(), box.x() + 6, labelY, card.color());
+        String name = card.label().getString();
+        int labelWidth = box.w() - 22;
+        if (fitLabel && font.width(name) > labelWidth) {
+            float scale = labelWidth / (float) Math.max(1, font.width(name));
+            g.pose().pushPose();
+            try {
+                g.pose().translate(box.x() + 17, labelY, 0);
+                g.pose().scale(scale, scale, 1);
+                drawText(g, font, name, 0, 0, p.secondaryText());
+            } finally { g.pose().popPose(); }
+        } else {
+            draw(g, name, box.x() + 17, labelY, p.secondaryText(), labelWidth);
+        }
+        String value = card.value();
+        if (card.emc() != null) {
+            value = (card.signed() && card.emc().signum() > 0 ? "+" : "") + shortEmc(card.emc());
+            centered(g, "EMC", box.center(), box.y() + (roomy ? 34 : 22),
+                    roomy ? .60f : .53f, box.w() - 12, p.secondaryText());
+        }
+        centered(g, value, box.center(), box.y() + (roomy ? 19 : 12), roomy ? 1.5f : 1.05f, box.w() - 12, card.color());
+        if (box.contains(mx, my)) {
+            setTooltipForNextRenderPass(font.split(Component.literal(name + " · " + card.value()), Math.min(260, this.width - 16)),
+                    DefaultTooltipPositioner.INSTANCE, false);
+        }
+    }
+
+    private void drawWinLossBar(GuiGraphics g, int x, int barY, int room, Totals stats, double wins) {
+        var p = palette();
+        double losses = stats.rounds() == 0 ? 0 : (double) stats.losses() / stats.rounds();
+        GamblingShapes.rect(g, x, barY, room, 8, 4, p.card);
+        int winWidth = (int) Math.round(wins * room), loseWidth = (int) Math.round(losses * room);
+        statsSegment(g, x, barY, room, x, x + winWidth, p.winBar());
+        statsSegment(g, x, barY, room, x + winWidth, Math.min(x + room, x + winWidth + loseWidth), p.lossBar());
+        draw(g, t("wins", format(stats.wins())).getString(), x, barY + 13, p.winText(), room / 2);
+        String lossesText = t("stats.losses", (stats.partial() && statsFilter == 0 ? "≥" : "") + format(stats.losses())).getString();
+        draw(g, lossesText, x + room / 2, barY + 13, p.loss(), room - room / 2);
+    }
     private static void statsSegment(GuiGraphics g, int x, int y, int width, int from, int to, int color) {
         if (to <= from) return;
         g.enableScissor(from, y - 1, to, y + 9);
@@ -3001,6 +3368,10 @@ final class GamblingScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (plinkoPurchase != null || plinko.summary() != null && (section == PLINKO || section == HISTORY)) {
+            if (button == 0) clickPlinkoDialog(x, y);
+            return true;
+        }
         if (homeInfoGame != 0) {
             if (button == 0 && homeInfoClose(homeInfoLayout().bounds()).contains(x, y)) homeInfoGame = 0;
             return true;
@@ -3038,6 +3409,10 @@ final class GamblingScreen extends Screen {
             if (rowOffset % HISTORY_ROW >= HISTORY_ROW - 3) return true;
             int index = scroll + rowOffset / HISTORY_ROW;
             List<Result> entries = filteredHistory();
+            if (index < entries.size() && entries.get(index).game() == PLINKO) {
+                plinko.history(entries.get(index).id());
+                return true;
+            }
             if (index < entries.size() && entries.get(index).game() == LOTTERY) {
                 lottery.history(visible.lottery(), entries.get(index).id());
                 return true;
@@ -3067,6 +3442,11 @@ final class GamblingScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (plinkoPurchase != null || plinko.summary() != null) {
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) onClose();
+            else if (plinkoPurchase != null) plinkoPurchase.keyPressed(key, scan, modifiers);
+            return true;
+        }
         if (homeInfoGame != 0) {
             if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER) homeInfoGame = 0;
             else if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN) homeInfoScroll += 18;
@@ -3106,11 +3486,15 @@ final class GamblingScreen extends Screen {
     }
 
     @Override public boolean charTyped(char value, int modifiers) {
+        if (plinkoPurchase != null) return plinkoPurchase.charTyped(value, modifiers);
+        if (plinko.summary() != null) return true;
         return homeInfoGame != 0 || lottery.modal() || caseDrops || section == SLOTS && slotsView.modal(Util.getMillis()) || super.charTyped(value, modifiers);
     }
 
     @Override
     public void onClose() {
+        if (plinkoPurchase != null) { plinkoPurchase = null; return; }
+        if (plinko.summary() != null) { plinko.closeSummary(); return; }
         if (homeInfoGame != 0) { homeInfoGame = 0; return; }
         if (lottery.modal()) { lottery.dismiss(); return; }
         lottery.leave();

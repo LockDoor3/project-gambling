@@ -16,13 +16,13 @@ final class GamblingConfig {
     static final ForgeConfigSpec SPEC, CLIENT_SPEC;
     static final ForgeConfigSpec.IntValue RTP, MULTIPLIER, COOLDOWN;
     static final ForgeConfigSpec.LongValue MIN, MAX;
-    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY;
+    static final ForgeConfigSpec.BooleanValue CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY, PLINKO;
     static final ForgeConfigSpec.BooleanValue PROJECTE_UI, PUBLIC_GUI;
     static final ForgeConfigSpec.BooleanValue RESULT_SOUNDS, CASES_SPIN_SOUND, FULLSCREEN_UI;
     static final ForgeConfigSpec.EnumValue<GamblingPalette> GUI_THEME;
     static final ForgeConfigSpec.EnumValue<CasesSpeed> CASES_SPEED;
     static final ForgeConfigSpec.EnumValue<CasesQuality> CASES_QUALITY;
-    static final ForgeConfigSpec.IntValue RESULT_VOLUME, LOTTERY_TYPE;
+    static final ForgeConfigSpec.IntValue RESULT_VOLUME, LOTTERY_TYPE, PLINKO_ROWS, PLINKO_DIFFICULTY;
     static final ForgeConfigSpec.IntValue ROULETTE_DURATION, UPGRADE_DURATION;
     static final ForgeConfigSpec.BooleanValue CRASH_AUTO, CASES_FAST, ROULETTE_FAST, UPGRADER_FAST;
     static final ForgeConfigSpec.IntValue CRASH_AUTO_TARGET;
@@ -46,6 +46,7 @@ final class GamblingConfig {
         CASES = b.define("casesEnabled", true);
         SLOTS = b.define("slotsEnabled", true);
         LOTTERY = b.define("lotteryEnabled", true);
+        PLINKO = b.define("plinkoEnabled", true);
         PROJECTE_UI = b.define("projecteGamblingUi", true);
         PUBLIC_GUI = b.define("publicGuiCommand", false);
         SERVER_IMPORTED = b.comment("Whether legacy settings from pre-release builds have been imported.")
@@ -66,6 +67,8 @@ final class GamblingConfig {
         ROULETTE_FAST = client.define("rouletteLightning", false);
         UPGRADER_FAST = client.define("upgraderLightning", false);
         CASES_QUALITY = client.defineEnum("casesVisualEffects", CasesQuality.HIGH);
+        PLINKO_ROWS = client.defineInRange("plinkoRows", PlinkoRules.DEFAULT_ROWS, PlinkoRules.MIN_ROWS, PlinkoRules.MAX_ROWS);
+        PLINKO_DIFFICULTY = client.defineInRange("plinkoDifficulty", 0, 0, PlinkoRules.DIFFICULTIES - 1);
         LOTTERY_TYPE = client.defineInRange("lotteryType", 0, 0, 1);
         CRASH_AUTO = client.define("crashAutoCashout", false);
         CRASH_AUTO_TARGET = client.defineInRange("crashAutoTarget", 200, 101, GamblingRules.CRASH_MAX_MULTIPLIER);
@@ -75,7 +78,7 @@ final class GamblingConfig {
     }
 
     static List<ForgeConfigSpec.BooleanValue> gameToggles() {
-        return List.of(CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY);
+        return List.of(CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY, PLINKO);
     }
 
     static boolean validWagerLimits(long min, long max) {
@@ -100,7 +103,7 @@ final class GamblingConfig {
         return new GamblingNetwork.Limits(RTP.get(), MIN.get(), MAX.get(),
                 MULTIPLIER.get(), (CRASH.get() ? 1 : 0) | (ROULETTE.get() ? 2 : 0)
                         | (UPGRADER.get() ? 4 : 0) | (MINES.get() ? 8 : 0) | (CASES.get() ? 16 : 0) | (SLOTS.get() ? 32 : 0)
-                        | (LOTTERY.get() ? 64 : 0));
+                        | (LOTTERY.get() ? 64 : 0) | (PLINKO.get() ? 128 : 0));
     }
 }
 

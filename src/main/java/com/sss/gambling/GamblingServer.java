@@ -72,7 +72,7 @@ public final class GamblingServer {
     }
 
     static void handle(ServerPlayer player, Request request) {
-        if (player == null || request.action() < STATUS || request.action() > CLOSE_GUI) return;
+        if (player == null || request.action() < STATUS || request.action() > PLINKO_MASS) return;
         Session session = SESSIONS.get(player.getUUID());
         if (!validMenu(player, session, request.menu())) return;
         if (request.action() == CLOSE_GUI) {
@@ -117,6 +117,7 @@ public final class GamblingServer {
                 status = "result";
             } else {
                 status = play(player, emc, session, request, now);
+                if (status.equals("plinko_started")) emc.syncEmc(player);
             }
         }
         send(player, emc, session, now, status);
@@ -127,6 +128,7 @@ public final class GamblingServer {
             case CRASH, ROULETTE, UPGRADER, MINES, CASES, SLOTS, LOTTERY -> action;
             case LOTTERY_REBUY -> LOTTERY;
             case SLOTS_QUOTE -> SLOTS;
+            case PLINKO_DROP, PLINKO_MASS -> PLINKO;
             default -> 0;
         };
         return game == 0 || limits.allows(game);
@@ -140,6 +142,12 @@ public final class GamblingServer {
         }
         CompoundTag playerData = data(player);
         CompoundTag slots = playerData.getCompound(SlotsState.STATE);
+        if (r.action() == PLINKO_DROP || r.action() == PLINKO_MASS) {
+            if (!s.betsOpen(now) || slots.getBoolean("active") || playerData.getCompound("pending").hasUUID("id")
+                    || LotteryState.active(playerData.getCompound(LotteryState.KEY)).hasUUID("id")) return "wait";
+            return playPlinko(emc, playerData, limits, r);
+        }
+        if (!PlinkoState.active(playerData.getCompound(PlinkoState.KEY)).isEmpty()) return "plinko_busy";
         if (r.action() == LOTTERY || r.action() == LOTTERY_SCRATCH || r.action() == LOTTERY_AUTO || r.action() == LOTTERY_REBUY) {
             if (slots.getBoolean("active") || s.active()) return "wait";
             return playLottery(player, emc, s, r, now, playerData);
@@ -241,6 +249,35 @@ public final class GamblingServer {
         finish(player, emc, round, new Result(round, r.action(), wager, payout, detail), payout - wager);
         s.nextGame = Util.getMillis() + GamblingConfig.COOLDOWN.get();
         return "result";
+    }
+
+    private static String playPlinko(IKnowledgeProvider emc, CompoundTag playerData, Limits limits, Request request) {
+        int rows = request.choice() >> 2, difficulty = request.choice() & 3;
+        boolean mass = request.action() == PLINKO_MASS;
+        if (!PlinkoRules.valid(rows, difficulty)) return "choice";
+        long stake = request.wager(), now = System.currentTimeMillis();
+        BigInteger balance = emc.getEmc();
+        CompoundTag state = PlinkoState.data(playerData);
+        if (stake < limits.min() || stake > PlinkoRules.maximumStake(limits.max(), balance, PlinkoState.reserved(state), rows, difficulty, mass))
+            return "wager";
+        if (!PlinkoState.canStart(state, now, stake, rows, difficulty, mass)) return "plinko_busy";
+        long cost = PlinkoRules.cost(stake, mass);
+        BigInteger remaining = balance.subtract(BigInteger.valueOf(cost));
+        // The prepaid record and EMC capability are both included in the same player save.
+        var round = PlinkoState.create(now, stake, rows, difficulty, mass, RANDOM);
+        PlinkoState.start(state, round);
+        emc.setEmc(remaining);
+        return "plinko_started";
+    }
+
+    private static boolean settlePlinko(ServerPlayer player, IKnowledgeProvider emc, CompoundTag state, long now) {
+        return PlinkoState.settle(state, now, round -> {
+            UUID id = round.getUUID("id");
+            long paid = round.getLong("payout");
+            emc.setEmc(emc.getEmc().add(BigInteger.valueOf(paid)));
+            recordResult(player, id, new Result(id, PLINKO, round.getLong("cost"), paid,
+                    round.getInt("rows") * 4 + round.getInt("difficulty"), Result.UNKNOWN_MINES_PAYOUT, now));
+        });
     }
 
     private static LotteryState.Account lotteryAccount(ServerPlayer player, IKnowledgeProvider emc) {
@@ -545,12 +582,15 @@ public final class GamblingServer {
         Crash round = s.running;
         boolean betReady = s.betsOpen(now) && now >= s.nextAction && !data.getCompound("pending").hasUUID("id");
         s.awaitingBetReady = !s.active() && !betReady;
+        var plinko = data.getCompound(PlinkoState.KEY).copy();
+        plinko.putLong("serverTime", System.currentTimeMillis());
         reply(p, new State(s.menu, s.token, emc.getEmc().toString(), GamblingConfig.limits(),
                 round == null ? -1 : (int) (now - round.start()),
                 round == null ? 0 : round.cap(), round == null ? 0 : round.wager(),
                 status, data.getLong("played"), data.getLong("wins"), amount(data, "net").toString(),
                 amount(data, "turnover").toString(), amount(data, "paid").toString(), data.getBoolean("partialTotals"), results, s.mineBoard,
-                totalsSnapshot(data, byGame), CasesStatistics.snapshot(CasesStatistics.load(byGame, history)), betReady, SlotsState.snapshot(data), LotteryState.snapshot(LotteryState.data(data))));
+                totalsSnapshot(data, byGame), CasesStatistics.snapshot(CasesStatistics.load(byGame, history)), betReady, SlotsState.snapshot(data),
+                LotteryState.snapshot(LotteryState.data(data)), plinko));
     }
 
     private static CompoundTag initGameTotals(CompoundTag data, ListTag history) {
@@ -566,7 +606,7 @@ public final class GamblingServer {
     }
 
     private static void addGameTotal(CompoundTag totals, int game, long wager, long payout) {
-        if (game < CRASH || game > LOTTERY) return;
+        if (game < CRASH || game > PLINKO) return;
         String key = Integer.toString(game);
         CompoundTag stats = totals.getCompound(key);
         stats.putLong("rounds", stats.getLong("rounds") + 1);
@@ -578,10 +618,10 @@ public final class GamblingServer {
     }
 
     private static List<Totals> totalsSnapshot(CompoundTag data, CompoundTag totals) {
-        List<Totals> entries = new ArrayList<>(LOTTERY + 1);
+        List<Totals> entries = new ArrayList<>(PLINKO + 1);
         long losses = 0;
         boolean partial = totals.getBoolean("partial");
-        for (int game = CRASH; game <= LOTTERY; game++) {
+        for (int game = CRASH; game <= PLINKO; game++) {
             CompoundTag stats = totals.getCompound(Integer.toString(game));
             BigInteger turnover = amount(stats, "turnover"), paid = amount(stats, "paid");
             losses += stats.getLong("losses");
@@ -676,6 +716,14 @@ public final class GamblingServer {
         if (s == null) return;
         if (p.tickCount % 10 == 0) updateAccess(p, s);
         if (s.commandMenu < -1 && p.containerMenu != p.inventoryMenu) s.commandMenu = -1;
+        CompoundTag plinko = data(p).getCompound(PlinkoState.KEY);
+        if (!PlinkoState.active(plinko).isEmpty()) {
+            var account = provider(p);
+            if (account != null && settlePlinko(p, account, plinko, System.currentTimeMillis())) {
+                account.syncEmc(p);
+                if (validMenu(p, s, s.menu)) send(p, account, s, Util.getMillis(), "plinko_result");
+            }
+        }
         if (!s.active() && !s.awaitingBetReady && !s.rateLimited) return;
         var emc = provider(p);
         if (emc == null) return;

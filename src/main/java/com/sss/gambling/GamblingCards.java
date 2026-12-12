@@ -8,7 +8,7 @@ import static com.sss.gambling.GamblingTheme.*;
 
 final class GamblingCards {
     private static final float CORNER = 8;
-    private static final int[] GAMES = {0xff469cdb, 0xffca647d, 0xffba8550, 0xff43a484, 0xff8a70ce, 0xff4294a5, 0xffc28bd9};
+    private static final int[] GAMES = {0xff469cdb, 0xffca647d, 0xffba8550, 0xff43a484, 0xff8a70ce, 0xff4294a5, 0xffc28bd9, PlinkoView.CORAL};
 
     record Box(int x, int y, int w, int h) {
         int center() { return x + w / 2; }
@@ -25,7 +25,7 @@ final class GamblingCards {
     }
 
     static Box homeCell(Box grid, int count, int index) {
-        int columns = count == 7 ? 4 : count >= 5 ? 3 : count;
+        int columns = count >= 7 ? 4 : count >= 5 ? 3 : count;
         int rows = count >= 5 ? 2 : 1;
         Box start = cell(grid, columns, rows, 11, index);
         if ((count != 5 && count != 7) || index != count - 1) return start;

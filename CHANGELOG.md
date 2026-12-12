@@ -2,6 +2,12 @@
 
 This changelog follows Keep a Changelog and Semantic Versioning.
 
+## 1.0.5 (Minecraft 1.20.1 Forge)
+
+- Added Plinko with 8–16 rows, four difficulties, single drops, and 100-ball rounds for the cost of 99 wagers.
+- Added Plinko to the home screen, navigation, history, statistics, server configuration, and all 15 languages. Paid rounds survive reconnects and restarts.
+- Increased combined history capacity to 800 results. See the [Plinko rules and payout tables](docs/PLINKO.md).
+
 ## 1.0.4 (Minecraft 1.20.1 Forge / Minecraft 1.21.1 NeoForge)
 
 - Added Slots with six reels, 51 paylines, cascades, Sticky Wilds, Bonus and Super Bonus, interactive line previews, and confirmed repeat purchases for paid bonuses.

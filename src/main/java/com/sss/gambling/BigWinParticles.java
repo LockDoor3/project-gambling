@@ -10,17 +10,22 @@ final class BigWinParticles {
 
     private record Particle(float along, float speed, float drift, float size, float opacity, float delay) {}
 
-    private final Particle[] particles = new Particle[4 * PARTICLES_PER_SIDE];
+    private final Particle[] particles = new Particle[4 * 36];
+    private int perSide, intensity;
     private long started;
     private boolean active;
 
-    void start(long now) {
+    void start(long now) { start(now, 1); }
+
+    void start(long now, int intensity) {
         active = GamblingConfig.CASES_QUALITY.get() != GamblingConfig.CasesQuality.LOW;
         if (!active) return;
         started = now;
+        this.intensity = intensity;
+        perSide = intensity == 3 ? 36 : intensity == 2 ? 22 : PARTICLES_PER_SIDE;
         var random = ThreadLocalRandom.current();
-        for (int i = 0; i < particles.length; i++) {
-            particles[i] = new Particle((i % PARTICLES_PER_SIDE + .2f + .6f * random.nextFloat()) / PARTICLES_PER_SIDE,
+        for (int i = 0; i < perSide * 4; i++) {
+            particles[i] = new Particle((i % perSide + .2f + .6f * random.nextFloat()) / perSide,
                     .40f + .60f * random.nextFloat(), random.nextFloat() * 2 - 1,
                     .75f + random.nextFloat() * 1.15f, .52f + .42f * random.nextFloat(), random.nextFloat() * .28f);
         }
@@ -39,12 +44,12 @@ final class BigWinParticles {
         if (quality == GamblingConfig.CasesQuality.LOW) return;
         boolean high = quality == GamblingConfig.CasesQuality.HIGH;
         GamblingMesh.draw(g, mesh -> {
-            for (int i = 0; i < particles.length; i++) {
-                if (!high && i % PARTICLES_PER_SIDE % 2 != 0) continue;
+            for (int i = 0; i < perSide * 4; i++) {
+                if (!high && i % perSide % 2 != 0) continue;
                 var p = particles[i];
                 float phase = (time - p.delay) / (1 - p.delay);
                 if (phase <= 0) continue;
-                int side = i / PARTICLES_PER_SIDE;
+                int side = i / perSide;
                 float margin = switch (side) {
                     case 0 -> x;
                     case 1 -> screenWidth - x - w;
@@ -53,7 +58,7 @@ final class BigWinParticles {
                 };
                 if (margin < 2) continue;
                 float size = Math.min(p.size, margin * .23f);
-                float glow = Math.min(high ? 2.8f : 1.6f, margin * .20f);
+                float glow = Math.min((high ? 2.8f : 1.6f) * (1f + .38f * (intensity - 1)), margin * .20f);
                 float distance = (size + glow) + (Math.min(30, margin) - 2 * (size + glow))
                         * p.speed * phase * (2 - phase);
                 float along = .035f + .93f * p.along;
@@ -62,7 +67,8 @@ final class BigWinParticles {
                 double cy = side == 2 ? y - distance : side == 3 ? y + h + distance
                         : y + h * along + p.drift * distance * .28f;
                 int alpha = (int) (215 * visibility * p.opacity * Math.min(1, phase * 7) * (1 - phase));
-                if (alpha > 0) CasesEffects.particle(mesh, new GamblingMesh.Point(cx, cy), size, glow, WHITE, alpha);
+                int color = intensity < 3 ? WHITE : PlinkoView.tone(i % 4, PlinkoRules.MIN_ROWS, 0);
+                if (alpha > 0) CasesEffects.particle(mesh, new GamblingMesh.Point(cx, cy), size, glow, color, alpha);
             }
         });
     }
